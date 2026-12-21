@@ -1,30 +1,77 @@
 # SiteAudit Studio
 
-Ferramenta local para auditoria de sites, com dashboard, histórico por projeto, Lighthouse, acessibilidade, verificações de segurança, capturas responsivas e relatórios PDF/HTML.
-
-## Requisitos
-- Node.js 20 ou superior
-- Google Chrome ou Chromium instalado (Playwright pode instalar Chromium)
+Ferramenta local que recebe a página inicial de um site, encontra as outras páginas sozinha, testa todas e gera o prompt para uma IA corrigir só o que foi observado.
 
 ## Instalação
+
+Precisa do Node.js 20.19 ou mais novo.
+
 ```bash
 npm install
 npx playwright install chromium
-npm run dev
+npm start
 ```
 
-Abra http://127.0.0.1:5173. A API local roda em http://127.0.0.1:3333.
+Abra http://127.0.0.1:3333. Se o Chromium não for instalado, a ferramenta usa o Google Chrome ou o Microsoft Edge do computador.
 
-## Auditorias disponíveis
-- Lighthouse: Performance, Accessibility, Best Practices e SEO.
-- axe-core: violações WCAG e boas práticas de acessibilidade.
-- Segurança observável: HTTPS e cabeçalhos HTTP selecionados.
-- Estabilidade: erros JavaScript no navegador e console.
-- Estrutura: imagens sem alt, imagens quebradas e links sem nome/href.
-- Capturas: desktop, notebook, tablet e dois tamanhos de celular.
-- Relatórios em HTML e PDF, com evidências visuais.
+Para mexer no código, use `npm run dev` e abra http://127.0.0.1:5173.
 
-## Limitações importantes
-Esta ferramenta executa verificações técnicas automatizadas, não um pentest. Não comprova ausência de vulnerabilidades, não testa autenticação/áreas privadas automaticamente e não substitui testes manuais com teclado/leitores de tela. Métricas Lighthouse variam com rede, servidor e ambiente. O PDF usa Chromium local.
+## Como as páginas são encontradas
 
-Os projetos e relatórios ficam em `server/../data/projects` (pasta `data/projects` na raiz). Faça backup dessa pasta para preservar o histórico.
+1. Links da página inicial e, em seguida, de cada página visitada, inclusive os criados por JavaScript.
+2. `robots.txt` e `sitemap.xml`, com índices de sitemap e arquivos `.gz`.
+3. Rotas com `#/`, usadas por alguns sites de página única.
+
+Quando o site tem mais páginas do que o limite, cada modelo de página é testado antes de repetir modelos: 500 produtos não tiram a vez da página de contato. As que ficaram de fora aparecem na aba Páginas. Links de sair, excluir e adicionar ao carrinho nunca são abertos.
+
+| Teste | Páginas | Lighthouse |
+| --- | --- | --- |
+| Rápido | até 5 | 1 página, celular |
+| Completo | até 30 | 4 páginas, celular e computador |
+| Site inteiro | até 500 | 10 páginas, celular e computador |
+
+Os limites podem ser ajustados, até 1.000 páginas.
+
+## O que é verificado
+
+- **Desempenho, SEO e boas práticas:** Lighthouse, imagens pesadas, títulos, descrições, h1, dados estruturados, prévia de compartilhamento, páginas repetidas ou sem link.
+- **Acessibilidade:** axe-core (WCAG 2.2 A e AA) em todas as páginas.
+- **Responsividade:** rolagem lateral em seis larguras, com o elemento que a causa, e textos pequenos no celular.
+- **Estabilidade:** erros de JavaScript, console, arquivos e imagens que não carregam, páginas com erro.
+- **Links:** internos, externos e âncoras.
+- **Segurança:** HTTPS, certificado, cabeçalhos, cookies, conteúdo misto e arquivos internos expostos.
+
+## O que dá para fazer com o resultado
+
+- Gerar prompt de um problema ou de vários, já com páginas, seletores e HTML.
+- Retestar o site ou só uma página e ver o que foi corrigido, o que é novo e o que continua.
+- Exportar PDF, HTML em arquivo único (para publicar), CSV, JSON e Markdown.
+- Simular dez aparelhos, girar a tela, fotografar a página ou abrir uma janela real com aquele aparelho.
+- Organizar projetos em pastas, editar, mover e excluir.
+
+## Dados
+
+Tudo fica na pasta `data/`, que não vai para o Git. Faça backup dela para preservar o histórico.
+
+| Variável | Uso |
+| --- | --- |
+| `PORT` | Porta do servidor (padrão 3333) |
+| `SITEAUDIT_DATA` | Outra pasta para os dados |
+| `SITEAUDIT_CHROME` | Caminho de um navegador específico |
+
+## Limites
+
+São testes automáticos: não substituem um teste de invasão nem a avaliação com pessoas e leitores de tela. Áreas com login não são testadas. Páginas que só abrem por botão, sem link nem sitemap, não são encontradas. As notas do Lighthouse variam com a rede e o computador.
+
+## Testes
+
+`npm test` sobe um site com defeitos conhecidos e confere se cada um é encontrado.
+
+## Código
+
+- `server/lib/discovery.js`: descoberta das páginas
+- `server/lib/audit.js`: execução do teste
+- `server/lib/issues.js`: regras e textos dos problemas
+- `server/lib/prompt.js`: prompt de correção
+- `server/lib/report.js`: PDF, HTML e CSV
+- `src/views`: telas da interface

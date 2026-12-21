@@ -1,38 +1,157 @@
-import{useEffect,useState}from'react';import{Activity,Accessibility,ArrowUpRight,Bell,CheckCircle2,ChevronRight,Clipboard,Clock3,Download,ExternalLink,FileText,Folder,Gauge,Globe,LayoutDashboard,Loader2,Monitor,MoreHorizontal,Plus,RefreshCw,Search,Shield,Smartphone,Trash2,TriangleAlert,X}from'lucide-react';
-type Project={id:string;name:string;url:string;updatedAt:string;audits:any[]};type Audit=any;
-const api=async(path:string,opts:RequestInit={})=>{const r=await fetch('/api'+path,{headers:{'Content-Type':'application/json'},...opts});if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Erro na operação');return r.headers.get('content-type')?.includes('application/json')?r.json():r.blob()};
-const scoreColor=(n:number)=>n>=90?'good':n>=50?'warn':'bad';
-export default function App(){const[projects,setProjects]=useState<Project[]>([]),[selected,setSelected]=useState<Project|null>(null),[audit,setAudit]=useState<Audit|null>(null),[url,setUrl]=useState(''),[name,setName]=useState(''),[busy,setBusy]=useState(false),[tab,setTab]=useState('overview'),[query,setQuery]=useState(''),[error,setError]=useState(''),[promptIssue,setPromptIssue]=useState<any>(null);
-const refresh=async()=>{try{const p=await api('/projects');setProjects(p);if(selected){const fresh=p.find((x:Project)=>x.id===selected.id);setSelected(fresh||null)}}catch(e:any){setError(e.message)}};
-useEffect(()=>{refresh();const t=setInterval(()=>refresh(),12000);return()=>clearInterval(t)},[]);
-const total=projects.reduce((n,p)=>n+p.audits.length,0),latest=projects.flatMap(p=>p.audits.map(a=>({...a,projectName:p.name}))).sort((a,b)=>+new Date(b.createdAt)-+new Date(a.createdAt)).slice(0,5);
-async function create(){if(!url.trim())return setError('Informe a URL do site.');setBusy(true);setError('');try{const p=await api('/projects',{method:'POST',body:JSON.stringify({name:name||new URL(url).hostname,url})});setProjects(x=>[p,...x]);setSelected(p);setUrl('');setName('');setTab('project')}catch(e:any){setError(e.message)}finally{setBusy(false)}}
-async function runAudit(){const targetUrl=url.trim()||selected?.url;if(!targetUrl)return setError('Informe uma URL para testar.');setBusy(true);setError('');setAudit(null);try{let projectId=selected?.id;if(!projectId){const created=await api('/projects',{method:'POST',body:JSON.stringify({name:new URL(targetUrl).hostname,url:targetUrl})});projectId=created.id;setSelected(created);setProjects(x=>[created,...x])}const a=await api('/audit',{method:'POST',body:JSON.stringify({url:targetUrl,projectId})});setAudit(a);setTab('results');await refresh()}catch(e:any){setError(e.message)}finally{setBusy(false)}}
-async function openProject(p:Project){setSelected(p);setAudit(null);setTab('project');setUrl(p.url);try{const a=await api('/audits/'+p.id);if(a.length)setAudit(a[0])}catch{}}
-async function editProject(p:Project){const next=window.prompt('Novo nome para o projeto:',p.name);if(!next?.trim())return;try{await api('/projects/'+p.id,{method:'PATCH',body:JSON.stringify({name:next.trim()})});await refresh()}catch(e:any){setError(e.message)}}
-async function deleteProject(p:Project){if(!confirm('Excluir o projeto e todos os relatórios armazenados?'))return;await api('/projects/'+p.id,{method:'DELETE'});if(selected?.id===p.id){setSelected(null);setAudit(null);setTab('overview')}refresh()}
-async function loadAudit(id:string){if(!selected)return;const a=await api('/audit/'+selected.id+'/'+id);setAudit(a);setTab('results')}
-async function pdf(){if(!audit)return;const b=await api('/report/pdf',{method:'POST',body:JSON.stringify(audit)}) as Blob;const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='siteaudit-relatorio.pdf';a.click();URL.revokeObjectURL(u)}
-function prompt(i:any){const p=`Atue como engenheiro de software sênior especializado em qualidade web. Analise e corrija EXCLUSIVAMENTE o problema técnico abaixo no projeto existente.\n\nPROBLEMA OBSERVADO\nCategoria: ${i.category}\nProblema: ${i.title}\nDescrição/evidência: ${i.description}\nElemento/seletor: ${i.selector||'Não identificado automaticamente'}\nImpacto: ${i.impact}\n\nREGRAS OBRIGATÓRIAS\n1. Investigue a causa real antes de alterar qualquer código.\n2. Corrija somente este problema, no menor número possível de arquivos e linhas.\n3. NÃO refatore, reorganize, renomeie ou formate código não relacionado.\n4. NÃO altere layout, identidade visual, textos, animações, responsividade ou funcionalidades fora do escopo deste erro.\n5. Preserve integralmente o comportamento existente.\n6. Se a correção exigir mudanças colaterais, explique e peça autorização antes de fazê-las.\n7. Ao terminar, informe arquivos e linhas alterados, causa raiz, correção e como validar.\n8. Se não for possível confirmar a causa, não invente uma correção.\n\nFaça apenas essa correção pontual.`;navigator.clipboard.writeText(p);setPromptIssue(i)}
-const filtered=projects.filter(p=>(p.name+' '+p.url).toLowerCase().includes(query.toLowerCase()));
-return <div className="shell"><aside className="sidebar"><div className="brand"><div className="brand-icon"><Activity size={20}/></div><div><b>SiteAudit</b><small>STUDIO <span>LOCAL</span></small></div></div><div className="side-label">WORKSPACE</div><button className={tab==='overview'?'nav active':'nav'} onClick={()=>{setTab('overview');setSelected(null)}}><LayoutDashboard size={17}/> Visão geral</button><button className={tab==='project'?'nav active':'nav'} onClick={()=>selected&&setTab('project')}><Folder size={17}/> Projetos</button><button className={tab==='results'?'nav active':'nav'} onClick={()=>audit&&setTab('results')}><Gauge size={17}/> Última auditoria</button><div className="side-bottom"><div className="local-card"><div className="online-dot"/> <div><b>Ambiente local</b><small>Seus dados ficam no PC</small></div></div><small className="version">SITEAUDIT STUDIO · 1.0.0</small></div></aside>
-<main className="main"><header className="topbar"><div className="crumb">Workspace <ChevronRight size={14}/><b>{tab==='overview'?'Visão geral':tab==='project'?(selected?.name||'Projetos'): 'Resultados da auditoria'}</b></div><div className="top-actions"><span className="local-pill"><span/> LOCALHOST</span><button className="icon-btn" title="Atualizar" onClick={refresh}><RefreshCw size={17}/></button></div></header>
-<div className="content">{error&&<div className="error"><TriangleAlert size={17}/>{error}<button onClick={()=>setError('')}><X size={16}/></button></div>}
-{tab==='overview'&&<><div className="welcome"><div><div className="eyebrow">CENTRAL DE QUALIDADE WEB</div><h1>Visão geral<span>.</span></h1><p>Monitore, audite e aprimore a qualidade dos seus projetos web.</p></div><button className="primary" onClick={()=>document.getElementById('new-project')?.scrollIntoView({behavior:'smooth'})}><Plus size={17}/> Novo projeto</button></div>
-<div className="stats"><Stat icon={<Folder/>}label="Projetos"value={projects.length}/><Stat icon={<Activity/>}label="Auditorias realizadas"value={total}/><Stat icon={<Shield/>}label="Problemas identificados"value={projects.reduce((n,p)=>n+p.audits.reduce((a,b)=>a+(b.issueCount||0),0),0)}/><Stat icon={<Clock3/>}label="Última atividade"value={latest[0]?new Date(latest[0].createdAt).toLocaleDateString('pt-BR'):'—'}/></div>
-<div className="section-head"><div><h2>Iniciar auditoria</h2><p>Insira o endereço do site que deseja analisar.</p></div><span className="tag">PLAYWRIGHT + LIGHTHOUSE</span></div>
-<div className="audit-box"><div className="url-field"><Globe size={19}/><input value={url} onChange={e=>setUrl(e.target.value)} onKeyDown={e=>e.key==='Enter'&&runAudit()} placeholder="https://seusite.com.br"/></div><button className="primary" disabled={busy} onClick={runAudit}>{busy?<Loader2 className="spin" size={17}/>:<Activity size={17}/>} {busy?'Executando testes...':'Analisar site'}</button></div>{busy&&<div className="progress-note"><Loader2 className="spin" size={15}/> Executando Lighthouse, acessibilidade, segurança e capturas. Isso pode levar alguns minutos.</div>}
-<div id="new-project" className="section-head section-gap"><div><h2>Seus projetos</h2><p>Organize sites e mantenha o histórico de auditorias.</p></div><div className="search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar projeto"/></div></div>
-<div className="project-grid"><div className="create-card"><div className="create-icon"><Plus size={22}/></div><h3>Criar projeto</h3><p>Crie uma pasta para guardar auditorias, capturas e relatórios de um site.</p><input value={name} onChange={e=>setName(e.target.value)} placeholder="Nome do projeto (opcional)"/><input value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://seusite.com.br"/><button className="primary full" disabled={busy} onClick={create}>Criar projeto <ArrowUpRight size={16}/></button></div>{filtered.map(p=><ProjectCard key={p.id}p={p}onOpen={()=>openProject(p)}onDelete={()=>deleteProject(p)}/>)}</div>
-<div className="section-head section-gap"><div><h2>Atividade recente</h2><p>Últimas auditorias executadas.</p></div></div><div className="table-card">{latest.length?latest.map(a=><div className="activity-row" key={a.id}><div className="activity-icon"><Globe size={17}/></div><div className="activity-name"><b>{a.projectName}</b><small>{a.url}</small></div><div className="score-mini">{Object.entries(a.scores||{}).slice(0,2).map(([k,v]:any)=><span key={k}>{k==='performance'?'PERF':'A11Y'} <b className={scoreColor(v)}>{v}</b></span>)}</div><small className="muted">{new Date(a.createdAt).toLocaleDateString('pt-BR')}</small></div>):<Empty text="Ainda não há auditorias. Crie um projeto ou teste uma URL acima."/>}</div></>}
-{tab==='project'&&selected&&<><div className="welcome"><div><div className="eyebrow">PASTA DO PROJETO</div><h1>{selected.name}<span>.</span></h1><p><Globe size={14}/> {selected.url}</p></div><div className="inline-actions"><button className="secondary" onClick={()=>editProject(selected)}>Renomear projeto</button><button className="primary" onClick={runAudit} disabled={busy}>{busy?<Loader2 className="spin"/>:<RefreshCw size={16}/>} Retestar site</button></div></div><div className="stats"><Stat icon={<Activity/>}label="Auditorias"value={selected.audits.length}/><Stat icon={<AlertIcon/>}label="Problemas na última"value={selected.audits[0]?.issueCount??'—'}/><Stat icon={<Clock3/>}label="Criado em"value={new Date(selected.createdAt).toLocaleDateString('pt-BR')}/><Stat icon={<Globe/>}label="Endereço"value="Website"/></div><div className="section-head"><div><h2>Histórico de auditorias</h2><p>Selecione uma execução para consultar os resultados completos.</p></div></div><div className="table-card">{selected.audits.length?selected.audits.map(a=><button className="history-row" key={a.id} onClick={()=>loadAudit(a.id)}><div className="activity-icon"><FileText size={17}/></div><div className="activity-name"><b>{new Date(a.createdAt).toLocaleString('pt-BR')}</b><small>{a.url}</small></div>{Object.entries(a.scores||{}).slice(0,4).map(([k,v]:any)=><span className={'history-score '+scoreColor(v)} key={k}>{k}: {v}</span>)}<ChevronRight size={17}/></button>):<Empty text="Nenhuma auditoria realizada neste projeto."/>}</div><button className="danger-ghost" onClick={()=>deleteProject(selected)}><Trash2 size={16}/> Excluir projeto e arquivos</button></>}
-{tab==='results'&&audit&&<><div className="welcome"><div><div className="eyebrow">RELATÓRIO DE AUDITORIA</div><h1>Resultados<span>.</span></h1><p>{audit.basic.title} · {audit.url}</p></div><div className="inline-actions"><button className="secondary" onClick={()=>window.open(audit.reportBase+'/report.html','_blank')}><ExternalLink size={16}/> Relatório HTML</button><button className="primary" onClick={pdf}><Download size={16}/> Exportar PDF</button></div></div>
-{audit.lighthouse.error&&<div className="error"><TriangleAlert size={16}/> Lighthouse não pôde ser executado: {audit.lighthouse.error}</div>}<div className="score-grid">{Object.entries(audit.lighthouse.scores||{}).map(([k,v]:any)=><div className="score-card" key={k}><div className="score-label">{k.replace('-',' ')}</div><div className={'big-score '+scoreColor(v)}>{v}<small>/100</small></div><div className="score-track"><i className={scoreColor(v)} style={{width:v+'%'}}/></div></div>)}</div>
-<div className="two-col"><section className="panel"><div className="panel-title"><Gauge size={18}/><h2>Métricas de desempenho</h2></div>{Object.entries(audit.lighthouse.metrics||{}).map(([k,v]:any)=><div className="metric-row" key={k}><span>{v.title}</span><b>{v.displayValue||'—'}</b></div>)}</section><section className="panel"><div className="panel-title"><Shield size={18}/><h2>Verificações de segurança</h2></div>{audit.basic.security.checks.map((c:any)=><div className="metric-row" key={c.name}><span>{c.name}<small>{c.detail}</small></span>{c.ok?<CheckCircle2 className="good" size={18}/>:<TriangleAlert className="warn" size={18}/>}</div>)}</section></div>
-<section className="panel"><div className="panel-title"><Accessibility size={18}/><h2>Problemas encontrados</h2><span className="tag">{audit.issues.length} ITENS</span></div>{audit.issues.length?audit.issues.map((i:any,n:number)=><div className="issue-row" key={i.id+n}><div className={'severity '+(i.impact==='critical'?'bad':i.impact==='serious'?'warn':'')}/><div className="issue-content"><div className="issue-meta">{i.category} · {i.impact}</div><b>{i.title}</b><p>{i.description}</p>{i.selector&&<code>{i.selector}</code>}</div><button className="prompt-btn" onClick={()=>{prompt(i);setPromptIssue(i)}}><Clipboard size={15}/> Copiar prompt</button></div>):<Empty text="Nenhum problema listado pelas verificações executadas."/>}</section>
-<section className="panel"><div className="panel-title"><Monitor size={18}/><h2>Capturas responsivas</h2></div><div className="screenshots">{audit.screenshots.map((s:any)=><div className="shot" key={s.file}><div className="shot-preview"><img src={audit.reportBase+'/'+s.file}/></div><b>{s.name}</b><small>{s.width} × {s.height}</small></div>)}</div></section>
-<div className="footnote">Auditoria executada em {new Date(audit.createdAt).toLocaleString('pt-BR')} · {Math.round(audit.durationMs/1000)} segundos · Resultados variam conforme rede, servidor e condições de execução.</div></>}
-{promptIssue&&<div className="toast"><CheckCircle2 size={17}/> Prompt copiado. Envie-o à IA para corrigir somente este problema.<button onClick={()=>setPromptIssue(null)}><X size={15}/></button></div>}</div></main></div>}
-function Stat({icon,label,value}:any){return <div className="stat"><div className="stat-icon">{icon}</div><div><small>{label}</small><b>{value}</b></div></div>}
-function ProjectCard({p,onOpen,onDelete}:any){return <div className="project-card"><div className="project-card-top"><div className="project-folder"><Folder size={19}/></div><button className="icon-btn" onClick={onDelete} title="Excluir"><Trash2 size={16}/></button></div><h3>{p.name}</h3><p>{p.url}</p><div className="project-card-foot"><span>{p.audits.length} auditoria(s)</span><button onClick={onOpen}>Abrir projeto <ChevronRight size={15}/></button></div></div>}
-function Empty({text}:any){return <div className="empty"><FileText size={24}/><p>{text}</p></div>}function AlertIcon(){return <TriangleAlert/>}
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Folder as FolderIcon, FolderPlus, LayoutGrid, Moon, Sun, X } from 'lucide-react';
+import { api, parseRoute, to } from './lib';
+import type { Config, Folder, Job, Project, RunOptions } from './types';
+import { Busy, Confirm, Empty, NameForm, ProjectForm, type Ask } from './ui';
+import { AuditView } from './views/AuditView';
+import { Home } from './views/Home';
+import { ProjectView } from './views/ProjectView';
+import { Simulator } from './views/Simulator';
+
+type Form = { kind: 'project'; project?: Project } | { kind: 'folder'; folder?: Folder } | null;
+
+function useRoute() {
+  const [route, setRoute] = useState(() => parseRoute(location.hash));
+  useEffect(() => {
+    let current = parseRoute(location.hash);
+    const change = () => {
+      const next = parseRoute(location.hash);
+      const samePlace = next.view === current.view && next.id === current.id && next.auditId === current.auditId;
+      current = next;
+      const apply = () => {
+        flushSync(() => setRoute(next));
+        if (!samePlace) { window.scrollTo(0, 0); document.getElementById('conteudo')?.focus({ preventScroll: true }); }
+      };
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // Trocar de aba deve ser instantâneo; trocar de tela leva a capa do projeto junto.
+      if (samePlace || calm || !document.startViewTransition) apply();
+      else document.startViewTransition(apply);
+    };
+    addEventListener('hashchange', change);
+    return () => removeEventListener('hashchange', change);
+  }, []);
+  return route;
+}
+
+function ThemeButton() {
+  const dark = () => (document.documentElement.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+  const [isDark, setDark] = useState(dark);
+  const flip = () => { const next = isDark ? 'light' : 'dark'; document.documentElement.dataset.theme = next; try { localStorage.setItem('tema', next); } catch { /* sem armazenamento, vale até recarregar */ } setDark(!isDark); };
+  return <button className="side-link" onClick={flip}>{isDark ? <Sun size={18} /> : <Moon size={18} />}<span>{isDark ? 'Tema claro' : 'Tema escuro'}</span></button>;
+}
+
+export default function App() {
+  const route = useRoute();
+  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [config, setConfig] = useState<Config | null>(null);
+  const [offline, setOffline] = useState('');
+  const [form, setForm] = useState<Form>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [note, setNote] = useState<{ text: string; bad?: boolean; key: number } | null>(null);
+  const streams = useRef(new Map<string, EventSource>());
+
+  const toast = useCallback((text: string, bad = false) => setNote({ text, bad, key: Date.now() }), []);
+  useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(null), note.bad ? 9000 : 4000); return () => clearTimeout(t); }, [note]);
+  const fail = useCallback((e: unknown) => toast((e as Error).message, true), [toast]);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [p, f] = await Promise.all([api<Project[]>('/projects'), api<Folder[]>('/folders')]);
+      setProjects(p); setFolders(f); setOffline('');
+    } catch (e) { setOffline((e as Error).message); }
+  }, []);
+
+  const follow = useCallback((job: Job) => {
+    setJobs((list) => [...list.filter((j) => j.id !== job.id), job]);
+    if (streams.current.has(job.id)) return;
+    const stream = new EventSource(`/api/jobs/${job.id}/events`);
+    streams.current.set(job.id, stream);
+    const end = () => { stream.close(); streams.current.delete(job.id); setJobs((list) => list.filter((j) => j.id !== job.id)); };
+    stream.onmessage = async (e) => {
+      const next: Job = JSON.parse(e.data);
+      if (next.status === 'queued' || next.status === 'running') return setJobs((list) => list.map((j) => (j.id === next.id ? next : j)));
+      stream.close();
+      await refresh();
+      end();
+      if (next.status === 'error') toast(`${next.projectName}: ${next.error}`, true);
+      if (next.status === 'canceled') toast('Teste cancelado.');
+      if (next.status === 'done') {
+        const here = parseRoute(location.hash);
+        if (here.id === next.projectId && here.view === 'project') location.hash = to.audit(next.projectId, next.id);
+        else toast(`O teste de ${next.projectName} terminou.`);
+      }
+    };
+    // CLOSED = o servidor recusou (reiniciou e perdeu o teste); nos outros casos o navegador reconecta sozinho.
+    stream.onerror = () => { if (stream.readyState === EventSource.CLOSED) { end(); toast('O servidor reiniciou e o teste foi interrompido.', true); } };
+  }, [refresh, toast]);
+
+  const load = useCallback(() => {
+    refresh();
+    api<Config>('/config').then(setConfig, () => {});
+    api<Job[]>('/jobs').then((list) => list.forEach(follow), () => {});
+  }, [refresh, follow]);
+  useEffect(() => { load(); const all = streams.current; return () => { all.forEach((s) => s.close()); all.clear(); }; }, [load]);
+  useEffect(() => { if (!offline) return; const t = setInterval(load, 3000); return () => clearInterval(t); }, [offline, load]);
+
+  const run = async (projectId: string, options: RunOptions) => {
+    try { follow(await api<Job>(`/projects/${projectId}/audits`, 'POST', options)); location.hash = to.project(projectId); } catch (e) { fail(e); }
+  };
+  const launch = async (url: string, options: RunOptions) => {
+    const created = await api<Project>('/projects', 'POST', { url });
+    // Mesmo endereço já cadastrado: continua no projeto existente para manter o histórico junto.
+    const existing = projects?.find((p) => p.url === created.url);
+    if (existing) await api(`/projects/${created.id}`, 'DELETE');
+    await refresh();
+    await run((existing ?? created).id, options);
+  };
+  const cancel = (id: string) => api(`/jobs/${id}/cancel`, 'POST', {}).catch(fail);
+  const removeProject = (p: Project) => setAsk({ title: `Excluir ${p.name}?`, text: `O projeto, ${p.audits.length === 1 ? 'o teste' : `os ${p.audits.length} testes`}, as telas e os relatórios serão apagados deste computador. Não dá para desfazer.`, action: 'Excluir projeto', run: async () => { await api(`/projects/${p.id}`, 'DELETE'); if (route.id === p.id) location.hash = to.home(); await refresh(); } });
+
+  const project = projects?.find((p) => p.id === route.id);
+  const folder = route.view === 'folder' ? folders.find((f) => f.id === route.id) : undefined;
+  const job = jobs.find((j) => j.projectId === route.id);
+  const place = { audit: 'Teste de ', simulator: 'Telas de ' }[route.view as string] ?? '';
+  const title = folder?.name ?? (project && place + project.name);
+  useEffect(() => { document.title = title ? `${title} | SiteAudit Studio` : 'SiteAudit Studio'; }, [title]);
+
+  const view = () => {
+    if (offline && !projects) return <Empty title="Servidor local desligado">{offline}</Empty>;
+    if (!projects) return <Busy>Carregando projetos</Busy>;
+    if (route.view === 'home' || folder) return (
+      <Home key={folder?.id ?? 'home'} projects={projects} folders={folders} jobs={jobs} config={config} folder={folder} onLaunch={launch} onCancel={cancel} onNew={() => setForm({ kind: 'project' })} onEdit={(p) => setForm({ kind: 'project', project: p })} onDelete={removeProject}
+        onMove={(p, folderId) => api(`/projects/${p.id}`, 'PATCH', { folderId }).then(refresh).catch(fail)} onRenameFolder={() => setForm({ kind: 'folder', folder })}
+        onDeleteFolder={() => folder && setAsk({ title: `Excluir a pasta ${folder.name}?`, text: 'Os projetos dela não são apagados: ficam sem pasta.', action: 'Excluir pasta', run: async () => { await api(`/folders/${folder.id}`, 'DELETE'); location.hash = to.home(); await refresh(); } })} />
+    );
+    if (!project) return <Empty title="Não encontrado"><a href={to.home()}>Voltar ao início</a></Empty>;
+    if (route.view === 'audit') return <AuditView projectId={project.id} auditId={route.auditId} tab={route.tab} running={Boolean(job)} onRun={(o) => run(project.id, o)} toast={toast} />;
+    if (route.view === 'simulator') return <Simulator project={project} config={config} toast={toast} />;
+    return <ProjectView project={project} job={job} config={config} onRun={(o) => run(project.id, o)} onCancel={cancel} onEdit={() => setForm({ kind: 'project', project })} onDelete={() => removeProject(project)}
+      onDeleteAudit={(a) => setAsk({ title: 'Excluir este teste?', text: 'As telas e o relatório dele serão apagados. Os outros testes do projeto continuam.', action: 'Excluir teste', run: async () => { await api(`/projects/${project.id}/audits/${a.id}`, 'DELETE'); await refresh(); } })} />;
+  };
+
+  return (
+    <div className="shell">
+      <a className="skip" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus(); }}>Ir para o conteúdo</a>
+      <aside className="side">
+        <a className="brand" href={to.home()}><img src="/icon.svg" alt="" width="30" height="30" />SiteAudit</a>
+        <nav aria-label="Principal">
+          <a className="side-link" href={to.home()} aria-current={route.view === 'home' ? 'page' : undefined}><LayoutGrid size={18} /><span>Todos os sites</span><small>{projects?.length ?? ''}</small></a>
+          {folders.map((f) => <a key={f.id} className="side-link" href={to.folder(f.id)} aria-current={folder?.id === f.id || project?.folderId === f.id ? 'page' : undefined}><FolderIcon size={18} /><span>{f.name}</span><small>{projects?.filter((p) => p.folderId === f.id).length}</small></a>)}
+          <button className="side-link quiet" onClick={() => setForm({ kind: 'folder' })}><FolderPlus size={18} /><span>Nova pasta</span></button>
+        </nav>
+        <div className="side-end"><ThemeButton /></div>
+      </aside>
+      <main id="conteudo" tabIndex={-1}>
+        {offline && projects && <p className="offline" role="alert">{offline}</p>}
+        {view()}
+      </main>
+      {form?.kind === 'project' && <ProjectForm project={form.project} folders={folders} folderId={folder?.id} onClose={() => setForm(null)} onSave={async (v) => { const saved = await api<Project>(form.project ? `/projects/${form.project.id}` : '/projects', form.project ? 'PATCH' : 'POST', v); await refresh(); if (!form.project) location.hash = to.project(saved.id); }} />}
+      {form?.kind === 'folder' && <NameForm title={form.folder ? 'Renomear pasta' : 'Nova pasta'} initial={form.folder?.name} action={form.folder ? 'Salvar' : 'Criar pasta'} onClose={() => setForm(null)} onSave={async (name) => { try { const f = await api<Folder>(form.folder ? `/folders/${form.folder.id}` : '/folders', form.folder ? 'PATCH' : 'POST', { name }); await refresh(); if (!form.folder) location.hash = to.folder(f.id); } catch (e) { fail(e); } }} />}
+      {ask && <Confirm ask={ask} onClose={() => setAsk(null)} onError={fail} />}
+      <div className="toasts" role="status">{note && <div key={note.key} className={note.bad ? 'toast bad' : 'toast'}>{note.text}<button className="icon" aria-label="Fechar aviso" onClick={() => setNote(null)}><X size={16} /></button></div>}</div>
+    </div>
+  );
+}
