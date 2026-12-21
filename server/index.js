@@ -1,4 +1,4 @@
-import express from 'express';import cors from 'cors';import fs from 'node:fs/promises';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomUUID} from 'node:crypto';import {chromium,devices} from 'playwright';import AxeBuilder from '@axe-core/playwright';import lighthouse from 'lighthouse';import chromeLauncher from 'chrome-launcher';
+import express from 'express';import cors from 'cors';import fs from 'node:fs/promises';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomUUID} from 'node:crypto';import {chromium,devices} from 'playwright';import AxeBuilder from '@axe-core/playwright';import lighthouse from 'lighthouse';import * as chromeLauncher from 'chrome-launcher';
 const app=express(),PORT=3333,ROOT=path.dirname(fileURLToPath(import.meta.url)),DATA=path.join(ROOT,'..','data','projects');
 app.use(cors());app.use(express.json({limit:'2mb'}));app.use('/reports',express.static(DATA));
 const safe=(s)=>String(s||'').replace(/[^a-z0-9-_]/gi,'-').slice(0,70)||'projeto';
