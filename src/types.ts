@@ -7,7 +7,9 @@ export type AuditSummary = {
   id: string; createdAt: string; url: string; durationMs: number; preset: string;
   scores: Scores; scoresByDevice: Partial<Record<LhDevice, Scores>>;
   issueCount: number; severity: Record<Severity, number>; pageCount: number; foundCount: number;
-  partial: boolean; cover: string | null; diff: { fresh: number; fixed: number } | null;
+  partial: boolean; cover: string | null; mobileCover?: string | null;
+  contrast?: { failing: number; total: number; worst: { fg: string; bg: string; ratio: number }[] };
+  top?: { id: string; title: string; severity: Severity }[]; diff: { fresh: number; fixed: number } | null;
 };
 export type Project = { id: string; name: string; url: string; folderId: string | null; createdAt: string; updatedAt: string; audits: AuditSummary[] };
 export type Folder = { id: string; name: string };
@@ -24,9 +26,11 @@ export type Page = {
 };
 export type Audit = {
   id: string; projectId: string; projectName: string; url: string; title: string; createdAt: string; durationMs: number;
-  options: { preset: string; onlyUrls: string[] | null };
+  options: { preset: string; onlyUrls: string[] | null; wholeDomain?: boolean };
+  cover: string | null;
+  colors?: { pages: number; pairs: ColorPair[]; failing: number; review: { page: string; selector: string; html: string }[]; vision: { id: string; name: string; file: string }[] };
   scores: Partial<Record<LhDevice, Scores>>; severity: Record<Severity, number>;
-  crawl: { found: number; tested: number; complete: boolean; sitemapCount: number; hasRobots: boolean; pending: string[]; skipped: { url: string; reason: string }[] };
+  crawl: { scope?: string; found: number; tested: number; complete: boolean; sitemapCount: number; hasRobots: boolean; pending: string[]; skipped: { url: string; reason: string }[] };
   pages: Page[];
   links: { found: number; checked: number; inconclusive: number; broken: { url: string }[]; skipped?: boolean };
   security: { checks: { id: string; name: string; ok: boolean; detail: string; fix: string }[]; framable: boolean };
@@ -40,6 +44,6 @@ export type Job = {
   progress: { phase: string; message: string; pages: Cell[]; found?: number; done?: number; total?: number }; error: string | null;
 };
 export type Device = { id: string; name: string; kind: 'mobile' | 'tablet' | 'desktop'; width: number; height: number };
-export type Preset = 'rapido' | 'completo' | 'total';
-export type RunOptions = { preset: Preset; maxPages?: number; lighthousePages?: number; exclude?: string[]; onlyUrls?: string[] };
-export type Config = { version: string; presets: Record<Preset, { maxPages: number; lighthousePages: number }>; devices: Device[] };
+export type RunOptions = { onlyUrls?: string[]; wholeDomain?: boolean; maxPages?: number };
+export type Config = { version: string; vision: { id: string; name: string }[]; devices: Device[] };
+export type ColorPair = { fg: string; bg: string; required: number; ratio: number; ok: boolean; level: 'AA' | 'AAA' | null; count: number; pages: string[]; examples: { page: string; selector: string; html: string }[]; suggestion: { fg: string; ratio: number } | null };

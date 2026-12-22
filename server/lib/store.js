@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AppError } from './errors.js';
-import { normalizeInput } from './urls.js';
+import { normalizeInput, scopeOf } from './urls.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_ROOT = process.env.SITEAUDIT_DATA ? path.resolve(process.env.SITEAUDIT_DATA) : path.join(HERE, '..', '..', 'data');
@@ -77,13 +77,19 @@ export async function getProject(id) {
   return { folderId: null, ...project, audits: project.audits ?? [] };
 }
 
+/** Em domínio compartilhado, a pasta diz mais que o domínio: ".../Site_Rick/" vira "Site Rick". */
+function nameFrom(href) {
+  const folder = scopeOf(href).split('/').filter(Boolean).pop();
+  return folder ? decodeURIComponent(folder).replace(/[_-]+/g, ' ') : new URL(href).hostname.replace(/^www\./, '');
+}
+
 export async function createProject({ name, url, folderId }) {
   const href = normalizeInput(url);
   if (folderId) await requireFolder(folderId);
   const now = new Date().toISOString();
   const project = {
     id: randomUUID(),
-    name: cleanName(name, new URL(href).hostname.replace(/^www\./, '')),
+    name: cleanName(name, nameFrom(href)),
     url: href,
     folderId: folderId || null,
     createdAt: now,

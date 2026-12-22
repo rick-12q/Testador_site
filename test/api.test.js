@@ -104,6 +104,11 @@ test('auditoria completa: descobre o site inteiro, acha os defeitos, exporta e c
   on('link-broken', '/');
   on('orphan', '/so-no-sitemap');
   on('robots-blocked', '/blog/6');
+  const failing = audit.colors.pairs.find((p) => p.fg === '#bbbbbb');
+  assert.ok(!failing.ok && failing.suggestion.ratio >= 4.5);
+  assert.ok(audit.colors.pairs.some((p) => p.ok));
+  assert.match(by['axe-color-contrast'].fix, /#bbbbbb/);
+  assert.equal(audit.colors.vision.length, 5);
   assert.ok(by['sec-csp']);
   assert.ok(!by['sec-exposed']);
   assert.match(by.overflow.evidence.map((e) => e.html).join(), /largo/);
@@ -125,6 +130,19 @@ test('auditoria completa: descobre o site inteiro, acha os defeitos, exporta e c
   const fixed = retest.diff.fixed.map((f) => f.id);
   assert.ok(fixed.includes('image-broken'));
   assert.ok(!fixed.includes('overflow'), 'página não retestada não conta como corrigida');
+});
+
+test('site dentro de uma pasta: não sai dela', { timeout: 120000 }, async () => {
+  const project = (await call('POST', '/api/projects', { url: site.url + 'projeto-a/index.html' })).body;
+  assert.equal(project.name, 'projeto a');
+  const job = (await call('POST', `/api/projects/${project.id}/audits`, { lighthousePages: 0 })).body;
+  assert.equal((await wait(job.id)).status, 'done');
+  const audit = (await call('GET', `/api/projects/${project.id}/audits/${job.id}`)).body;
+  assert.deepEqual(audit.pages.map((p) => p.path).sort(), ['/projeto-a/index.html', '/projeto-a/mapa.html', '/projeto-a/sobre.html']);
+  assert.equal(audit.crawl.scope, '/projeto-a/');
+  assert.ok(audit.crawl.skipped.some((s) => s.url.endsWith('/projeto-b/')));
+  assert.ok(audit.issues.some((i) => i.id === 'field-contrast'));
+  assert.ok(!audit.issues.some((i) => ['robots-missing', 'sitemap-missing', 'link-broken'].includes(i.id)));
 });
 
 test('cancelar encerra o teste e não deixa resultado', { timeout: 60000 }, async () => {

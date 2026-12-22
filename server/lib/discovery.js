@@ -1,5 +1,5 @@
 import { gunzipSync } from 'node:zlib';
-import { cleanUrl, displayPath, isFile, isUnsafe, pageKey, sameSite, templateOf } from './urls.js';
+import { cleanUrl, displayPath, isFile, inScope, isUnsafe, pageKey, sameSite, templateOf } from './urls.js';
 
 const decode = (s) => s.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&(apos|#0?39);/g, "'").trim();
 
@@ -44,7 +44,7 @@ export function blockedByRobots(rules, href) {
 }
 
 /** Lê robots.txt e todos os sitemaps (inclusive índices e .gz). `request` é o APIRequestContext do Playwright. */
-export async function readSiteFiles(request, home) {
+export async function readSiteFiles(request, home, scope = '/') {
   const origin = new URL(home).origin;
   const get = async (url) => {
     try {
@@ -62,7 +62,8 @@ export async function readSiteFiles(request, home) {
   const hasRobots = robotsText !== null && !/<html[\s>]/i.test(robotsText);
   const robots = hasRobots ? parseRobots(robotsText) : { sitemaps: [], rules: [] };
 
-  const queue = [...robots.sitemaps.map((s) => cleanUrl(s, origin)).filter(Boolean), `${origin}/sitemap.xml`, `${origin}/sitemap_index.xml`, `${origin}/sitemap-index.xml`, `${origin}/wp-sitemap.xml`];
+  const bases = [...new Set([origin + scope, origin + '/'])];
+  const queue = [...bases.flatMap((b) => ['sitemap.xml', 'sitemap_index.xml', 'sitemap-index.xml'].map((f) => b + f)), ...robots.sitemaps.map((s) => cleanUrl(s, origin)).filter(Boolean), `${origin}/wp-sitemap.xml`];
   const seen = new Set();
   const files = [];
   const locs = [];
@@ -73,17 +74,19 @@ export async function readSiteFiles(request, home) {
     const text = await get(url);
     const parsed = text && parseSitemap(text);
     if (!parsed) continue;
-    files.push(url);
+    const inside = inScope(url, scope);
+    if (inside) files.push(url);
     if (parsed.isIndex) queue.unshift(...parsed.locs.map((l) => cleanUrl(l, origin)).filter(Boolean));
-    else locs.push(...parsed.locs);
+    else locs.push(...parsed.locs.map((loc) => ({ loc, base: inside ? origin + scope : origin + '/' })));
   }
 
   // Em localhost/homologação o sitemap costuma apontar para o domínio final: aproveita os caminhos no endereço testado.
-  const own = locs.filter((l) => sameSite(l, home));
-  const rebased = own.length === 0 && locs.length > 0;
-  const urls = (rebased ? locs.map((l) => { try { const u = new URL(l); return origin + u.pathname + u.search; } catch { return null; } }) : own)
+  const own = locs.filter((l) => sameSite(l.loc, home) && inScope(l.loc, scope));
+  const foreign = locs.filter((l) => !sameSite(l.loc, home));
+  const rebased = own.length === 0 && foreign.length > 0;
+  const urls = (rebased ? foreign.map(({ loc, base }) => { try { const u = new URL(loc); const path = u.pathname.startsWith(scope) ? u.pathname.slice(scope.length) : u.pathname.slice(1); return base + path + u.search; } catch { return null; } }) : own.map((l) => l.loc))
     .map((l) => l && cleanUrl(l, origin))
-    .filter(Boolean);
+    .filter((l) => l && inScope(l, scope));
   return { hasRobots, robotsRules: robots.rules, sitemapFiles: files, sitemapUrls: urls, rebased };
 }
 
@@ -92,8 +95,9 @@ export async function readSiteFiles(request, home) {
  * ainda não vistos: 500 produtos iguais não consomem a vez de /contato.
  */
 export class Frontier {
-  constructor(home, { exclude = [] } = {}) {
+  constructor(home, { exclude = [], scope = '/' } = {}) {
     this.home = home;
+    this.scope = scope;
     this.exclude = exclude.map((s) => s.toLowerCase()).filter(Boolean);
     this.known = new Map();
     this.waiting = new Map();
@@ -112,6 +116,7 @@ export class Frontier {
       if (depth < existing.depth) existing.depth = depth;
       return false;
     }
+    if (!inScope(url, this.scope)) return this.skip(url, `Fora de ${this.scope}, a pasta deste site`);
     const path = displayPath(url);
     if (isUnsafe(url)) return this.skip(url, 'Link que altera a sessão (sair, excluir, carrinho)');
     if (this.exclude.some((x) => path.toLowerCase().includes(x))) return this.skip(url, 'Excluída nas opções do teste');

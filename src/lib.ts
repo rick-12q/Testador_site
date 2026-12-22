@@ -51,3 +51,16 @@ export const to = {
   home: () => '#/', folder: (id: string) => `#/pasta/${id}`, project: (id: string) => `#/projeto/${id}`,
   audit: (id: string, auditId: string, tab = 'resumo') => `#/projeto/${id}/teste/${auditId}/${tab}`, simulator: (id: string) => `#/projeto/${id}/telas`,
 };
+
+/** Mesma regra de server/lib/urls.js: mostra antes do teste até onde ele vai. */
+export function previewScope(raw: string): { host: string; scope: string } | null {
+  const text = raw.trim();
+  if (!text) return null;
+  try {
+    const u = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text);
+    if (!u.hostname.includes('.') && u.hostname !== 'localhost') return null;
+    const first = u.pathname.split('/')[1];
+    const scope = /\.(github|gitlab)\.io$/i.test(u.hostname) && first && !first.includes('.') ? `/${first}/` : u.pathname.slice(0, u.pathname.lastIndexOf('/') + 1);
+    return { host: u.host, scope };
+  } catch { return null; }
+}

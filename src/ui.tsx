@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, ChevronDown, Loader2, MoreHorizontal, X } from 'lucide-react';
 import { CATEGORIES, SEVERITIES, SEVERITY, pathOf, plural, tone } from './lib';
-import type { Cell, Config, Folder, Page, Preset, Project, RunOptions, Scores, Severity } from './types';
+import type { Cell, Folder, Page, Project, Scores, Severity } from './types';
 
 export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -52,30 +52,33 @@ export function Menu({ label, children, trigger }: { label: string; children: Re
 
 export const Score = ({ value }: { value?: number }) => (value === undefined ? <span className="score none" title="Não avaliado">–</span> : <span className={`score ${tone(value)}`}>{value}</span>);
 
-/** Notas por aparelho em uma régua de 0 a 100, com os cortes do Lighthouse (50 e 90) marcados. */
+/** Medidor em arco de 0 a 100. Preenche ao aparecer; o número é sempre o valor real. */
+export function Gauge({ value, label, size = 'md' }: { value?: number; label: string; size?: 'md' | 'lg' }) {
+  return (
+    <div className={`gauge ${size} ${value === undefined ? 'none' : tone(value)}`}>
+      <svg viewBox="0 0 100 86" aria-hidden="true">
+        <path className="gauge-track" pathLength={100} d="M 17.5 75 A 42 42 0 1 1 82.5 75" />
+        {value !== undefined && value > 0 && <path className="gauge-value" pathLength={100} style={{ ['--v' as string]: value }} d="M 17.5 75 A 42 42 0 1 1 82.5 75" />}
+      </svg>
+      <b>{value ?? '–'}</b>
+      <span>{label}</span>
+    </div>
+  );
+}
+
+export function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: [T, string][]; value: T; onChange: (v: T) => void }) {
+  return <div className="segmented" role="group" aria-label={label}>{options.map(([id, text]) => <button type="button" key={id} aria-pressed={value === id} onClick={() => onChange(id)}>{text}</button>)}</div>;
+}
+
 export function ScoreBoard({ scores }: { scores: Partial<Record<'mobile' | 'desktop', Scores>> }) {
   const devices = (['mobile', 'desktop'] as const).filter((d) => scores[d]);
+  const [device, setDevice] = useState<'mobile' | 'desktop'>(devices[0] ?? 'mobile');
   if (!devices.length) return <p className="muted">O Lighthouse não rodou neste teste, então não há notas. Os problemas abaixo vêm das outras verificações.</p>;
   return (
-    <div className="board">
-      {CATEGORIES.map(([key, label]) => (
-        <div className="board-item" key={key}>
-          <h3>{label}</h3>
-          {devices.map((d) => {
-            const v = scores[d]?.[key];
-            return (
-              <div className="board-row" key={d}>
-                <Score value={v} />
-                <div className="board-scale">
-                  <span>{d === 'mobile' ? 'Celular' : 'Computador'}</span>
-                  <div className="ruler" aria-hidden="true">{v !== undefined && <i className={tone(v)} style={{ ['--v' as string]: v / 100 }} />}</div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ))}
-    </div>
+    <>
+      <div className="section-head"><h2>Notas</h2>{devices.length > 1 && <Segmented label="Aparelho" value={device} onChange={setDevice} options={[['mobile', 'Celular'], ['desktop', 'Computador']]} />}</div>
+      <div className="gauges" key={device}>{CATEGORIES.map(([k, l]) => <Gauge key={k} size="lg" label={l} value={scores[device]?.[k]} />)}</div>
+    </>
   );
 }
 
@@ -119,39 +122,6 @@ export function SiteMap({ tiles, waiting = 0, onPick }: { tiles: Tile[]; waiting
   );
 }
 export const MapLegend = () => <p className="legend">{SEVERITIES.map((s) => <span key={s}><i className={`dot ${s}`} />{SEVERITY[s].one}</span>)}<span><i className="dot clean" />{NONE}</span></p>;
-
-const PRESETS: [Preset, string, (n: number, lh: number) => string][] = [
-  ['rapido', 'Rápido', (n) => `Até ${n} páginas, para conferir uma correção`],
-  ['completo', 'Completo', (n, lh) => `Até ${n} páginas, Lighthouse em ${lh}`],
-  ['total', 'Site inteiro', (n, lh) => `Até ${n} páginas, Lighthouse em ${lh}`],
-];
-
-export function Depth({ config, value, onChange }: { config: Config | null; value: RunOptions; onChange: (v: RunOptions) => void }) {
-  const name = useId();
-  const preset = config?.presets[value.preset];
-  const number = (raw: string) => (raw === '' ? undefined : Number(raw));
-  return (
-    <div className="depth">
-      <fieldset>
-        <legend className="sr">Profundidade do teste</legend>
-        {PRESETS.map(([id, label, hint]) => (
-          <label key={id} className="depth-option">
-            <input type="radio" name={name} checked={value.preset === id} onChange={() => onChange({ preset: id, exclude: value.exclude })} />
-            <span><b>{label}</b><small>{config ? hint(config.presets[id].maxPages, config.presets[id].lighthousePages) : ' '}</small></span>
-          </label>
-        ))}
-      </fieldset>
-      <details>
-        <summary>Ajustar limites</summary>
-        <div className="fields">
-          <label>Máximo de páginas<input type="number" min={1} max={1000} placeholder={String(preset?.maxPages ?? '')} value={value.maxPages ?? ''} onChange={(e) => onChange({ ...value, maxPages: number(e.target.value) })} /></label>
-          <label>Páginas no Lighthouse<input type="number" min={0} max={100} placeholder={String(preset?.lighthousePages ?? '')} value={value.lighthousePages ?? ''} onChange={(e) => onChange({ ...value, lighthousePages: number(e.target.value) })} /></label>
-          <label className="grow">Pular endereços que contenham<input placeholder="/admin, /carrinho" value={value.exclude?.join(',') ?? ''} onChange={(e) => onChange({ ...value, exclude: e.target.value ? e.target.value.split(',') : undefined })} /></label>
-        </div>
-      </details>
-    </div>
-  );
-}
 
 export function ProjectForm({ project, folders, folderId, onSave, onClose }: { project?: Project; folders: Folder[]; folderId?: string; onSave: (v: { name: string; url: string; folderId: string | null }) => Promise<void>; onClose: () => void }) {
   const [error, setError] = useState('');

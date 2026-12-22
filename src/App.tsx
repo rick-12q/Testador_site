@@ -99,13 +99,13 @@ export default function App() {
   const run = async (projectId: string, options: RunOptions) => {
     try { follow(await api<Job>(`/projects/${projectId}/audits`, 'POST', options)); location.hash = to.project(projectId); } catch (e) { fail(e); }
   };
-  const launch = async (url: string, options: RunOptions) => {
+  const launch = async (url: string, options: RunOptions, single?: boolean) => {
     const created = await api<Project>('/projects', 'POST', { url });
     // Mesmo endereço já cadastrado: continua no projeto existente para manter o histórico junto.
     const existing = projects?.find((p) => p.url === created.url);
     if (existing) await api(`/projects/${created.id}`, 'DELETE');
     await refresh();
-    await run((existing ?? created).id, options);
+    await run((existing ?? created).id, single ? { onlyUrls: [created.url] } : options);
   };
   const cancel = (id: string) => api(`/jobs/${id}/cancel`, 'POST', {}).catch(fail);
   const removeProject = (p: Project) => setAsk({ title: `Excluir ${p.name}?`, text: `O projeto, ${p.audits.length === 1 ? 'o teste' : `os ${p.audits.length} testes`}, as telas e os relatórios serão apagados deste computador. Não dá para desfazer.`, action: 'Excluir projeto', run: async () => { await api(`/projects/${p.id}`, 'DELETE'); if (route.id === p.id) location.hash = to.home(); await refresh(); } });
@@ -121,14 +121,14 @@ export default function App() {
     if (offline && !projects) return <Empty title="Servidor local desligado">{offline}</Empty>;
     if (!projects) return <Busy>Carregando projetos</Busy>;
     if (route.view === 'home' || folder) return (
-      <Home key={folder?.id ?? 'home'} projects={projects} folders={folders} jobs={jobs} config={config} folder={folder} onLaunch={launch} onCancel={cancel} onNew={() => setForm({ kind: 'project' })} onEdit={(p) => setForm({ kind: 'project', project: p })} onDelete={removeProject}
-        onMove={(p, folderId) => api(`/projects/${p.id}`, 'PATCH', { folderId }).then(refresh).catch(fail)} onRenameFolder={() => setForm({ kind: 'folder', folder })}
+      <Home key={folder?.id ?? 'home'} projects={projects} folders={folders} jobs={jobs} folder={folder} onLaunch={launch} onCancel={cancel} onNew={() => setForm({ kind: 'project' })} onEdit={(p) => setForm({ kind: 'project', project: p })} onDelete={removeProject}
+        onMove={(p, folderId) => api(`/projects/${p.id}`, 'PATCH', { folderId }).then(refresh).catch(fail)} onNewFolder={() => setForm({ kind: 'folder' })} onRenameFolder={() => setForm({ kind: 'folder', folder })}
         onDeleteFolder={() => folder && setAsk({ title: `Excluir a pasta ${folder.name}?`, text: 'Os projetos dela não são apagados: ficam sem pasta.', action: 'Excluir pasta', run: async () => { await api(`/folders/${folder.id}`, 'DELETE'); location.hash = to.home(); await refresh(); } })} />
     );
     if (!project) return <Empty title="Não encontrado"><a href={to.home()}>Voltar ao início</a></Empty>;
     if (route.view === 'audit') return <AuditView projectId={project.id} auditId={route.auditId} tab={route.tab} running={Boolean(job)} onRun={(o) => run(project.id, o)} toast={toast} />;
     if (route.view === 'simulator') return <Simulator project={project} config={config} toast={toast} />;
-    return <ProjectView project={project} job={job} config={config} onRun={(o) => run(project.id, o)} onCancel={cancel} onEdit={() => setForm({ kind: 'project', project })} onDelete={() => removeProject(project)}
+    return <ProjectView project={project} job={job} onRun={(o) => run(project.id, o)} onCancel={cancel} onEdit={() => setForm({ kind: 'project', project })} onDelete={() => removeProject(project)}
       onDeleteAudit={(a) => setAsk({ title: 'Excluir este teste?', text: 'As telas e o relatório dele serão apagados. Os outros testes do projeto continuam.', action: 'Excluir teste', run: async () => { await api(`/projects/${project.id}/audits/${a.id}`, 'DELETE'); await refresh(); } })} />;
   };
 
@@ -138,7 +138,7 @@ export default function App() {
       <aside className="side">
         <a className="brand" href={to.home()}><img src="/icon.svg" alt="" width="30" height="30" />SiteAudit</a>
         <nav aria-label="Principal">
-          <a className="side-link" href={to.home()} aria-current={route.view === 'home' ? 'page' : undefined}><LayoutGrid size={18} /><span>Todos os sites</span><small>{projects?.length ?? ''}</small></a>
+          <a className="side-link" href={to.home()} aria-current={route.view === 'home' ? 'page' : undefined}><LayoutGrid size={18} /><span>Painel</span><small>{projects?.length ?? ''}</small></a>
           {folders.map((f) => <a key={f.id} className="side-link" href={to.folder(f.id)} aria-current={folder?.id === f.id || project?.folderId === f.id ? 'page' : undefined}><FolderIcon size={18} /><span>{f.name}</span><small>{projects?.filter((p) => p.folderId === f.id).length}</small></a>)}
           <button className="side-link quiet" onClick={() => setForm({ kind: 'folder' })}><FolderPlus size={18} /><span>Nova pasta</span></button>
         </nav>

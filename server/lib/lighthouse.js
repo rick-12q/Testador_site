@@ -41,7 +41,7 @@ export class LighthouseRunner {
 
   async run(url, device) {
     if (!this.browser?.isConnected()) await this.start();
-    const flags = { port: this.port, output: 'json', logLevel: 'silent', onlyCategories: CATEGORIES, locale: 'pt', maxWaitForLoad: 45000 };
+    const flags = { port: this.port, output: 'json', logLevel: 'silent', onlyCategories: CATEGORIES, locale: 'pt', maxWaitForLoad: 30000, disableFullPageScreenshot: true, skipAudits: ['bf-cache', 'screenshot-thumbnails'] };
     let timer;
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('O Lighthouse passou de 2 minutos nesta página.')), 120000);

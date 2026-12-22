@@ -2,15 +2,16 @@ import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import AxeModule from '@axe-core/playwright';
+import { ColorBook, VISION, emulateVision } from './colors.js';
 import { DEVICES, deviceContext, launchBrowser } from './browser.js';
 import { Frontier, blockedByRobots, readSiteFiles } from './discovery.js';
 import { AppError } from './errors.js';
 import { IssueList, addAxeIssues, addPageIssues, addSiteIssues, countBySeverity } from './issues.js';
 import { LighthouseRunner } from './lighthouse.js';
 import { checkLinks } from './links.js';
-import { collectPage, findOverflow, findTinyText, scrollThrough } from './probes.js';
+import { calmHeavyAnimation, collectPage, findFaintFields, findOverflow, findTinyText, scrollThrough } from './probes.js';
 import { checkSecurity } from './security.js';
-import { cleanUrl, displayPath, isLocalUrl, pageKey, sameSite, templateOf } from './urls.js';
+import { cleanUrl, displayPath, isLocalUrl, pageKey, sameSite, scopeOf, templateOf } from './urls.js';
 
 const AxeBuilder = AxeModule.default ?? AxeModule;
 const require = createRequire(import.meta.url);
@@ -25,7 +26,7 @@ export const PRESETS = {
 const clamp = (value, min, max, fallback) => (Number.isFinite(Number(value)) && value !== null && value !== '' ? Math.min(max, Math.max(min, Math.round(Number(value)))) : fallback);
 
 export function resolveOptions(input = {}) {
-  const preset = PRESETS[input.preset] ? input.preset : 'completo';
+  const preset = PRESETS[input.preset] ? input.preset : 'total';
   const base = PRESETS[preset];
   const devices = Array.isArray(input.lighthouseDevices) ? input.lighthouseDevices.filter((d) => ['mobile', 'desktop'].includes(d)) : [];
   return {
@@ -35,6 +36,7 @@ export function resolveOptions(input = {}) {
     lighthouseDevices: devices.length ? devices : base.lighthouseDevices,
     checkLinks: input.checkLinks ?? base.checkLinks,
     exclude: (Array.isArray(input.exclude) ? input.exclude : []).map((s) => String(s).trim()).filter(Boolean).slice(0, 50),
+    wholeDomain: Boolean(input.wholeDomain),
     onlyUrls: Array.isArray(input.onlyUrls) && input.onlyUrls.length ? input.onlyUrls.map(String).slice(0, 100) : null,
   };
 }
@@ -100,6 +102,9 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
   await fs.mkdir(dir, { recursive: true });
   const issues = new IssueList();
   const warnings = [];
+  const colors = new ColorBook();
+  const vision = [];
+  let heavy3d = 0;
   const pages = [];
   const linksByPage = new Map();
   const statuses = new Map();
@@ -140,9 +145,10 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
     }
 
     report('discover', 'Procurando páginas no sitemap');
-    const files = await readSiteFiles(request, home);
+    const scope = options.wholeDomain || options.onlyUrls ? '/' : scopeOf(home);
+    const files = await readSiteFiles(request, home, scope);
     if (files.rebased) warnings.push('O sitemap aponta para outro domínio. Os mesmos caminhos foram testados neste endereço.');
-    const frontier = new Frontier(home, { exclude: options.exclude });
+    const frontier = new Frontier(home, { exclude: options.exclude, scope });
     if (options.onlyUrls) {
       for (const u of options.onlyUrls) frontier.add(u, { source: 'link' });
       if (!frontier.known.size) throw new AppError('Nenhum dos endereços escolhidos pertence a este site.');
@@ -192,6 +198,7 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
         }
 
         await page.evaluate(scrollThrough).catch(() => {});
+        if (await page.evaluate(calmHeavyAnimation).catch(() => false)) heavy3d++;
         const data = await page.evaluate(collectPage);
         for (const link of data.links) if (!options.onlyUrls) frontier.add(link.href, { depth: entry.depth + 1, base: final });
         linksByPage.set(final, data.links);
@@ -200,6 +207,7 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
           // Modo legado: não avalia iframes de terceiros (YouTube, mapas), que o dono do site não pode corrigir.
           const axe = await new AxeBuilder({ page, axeSource }).setLegacyMode(true).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
           addAxeIssues(issues, final, axe.violations);
+          colors.add(final, axe);
           record.axe = { violations: axe.violations.length, passes: axe.passes.length, review: axe.incomplete.length };
         } catch (error) {
           if (signal?.aborted) throw error;
@@ -207,6 +215,7 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
           warnings.push(`Acessibilidade não avaliada em ${record.path}: ${error.message.split('\n')[0]}`);
         }
 
+        const faintFields = await page.evaluate(findFaintFields).catch(() => []);
         const overflow = [];
         const shoot = async (target, device) => {
           const found = await target.evaluate(findOverflow, device.width).catch(() => null);
@@ -218,6 +227,19 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
           );
         };
         if (n === 0) await page.screenshot({ path: path.join(dir, 'capa.jpg'), type: 'jpeg', quality: 70, scale: 'css' }).catch(() => {});
+        if (n === 0) {
+          for (const v of VISION) {
+            try {
+              const cdp = await emulateVision(page, v.type);
+              await page.screenshot({ path: path.join(dir, `visao-${v.id}.jpg`), type: 'jpeg', quality: 70, scale: 'css' });
+              await emulateVision(page, null);
+              await cdp.detach();
+              vision.push({ id: v.id, name: v.name, file: `visao-${v.id}.jpg` });
+            } catch (error) {
+              if (signal?.aborted) throw error;
+            }
+          }
+        }
         // Home e páginas principais em todas as telas; as demais em celular e computador.
         const full = n < 8;
         for (const device of DEVICES.filter((d) => d.audit && d.kind === 'desktop' && (full || d.id === 'desktop'))) {
@@ -233,6 +255,7 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
           try {
             await open(mobile, final);
             await mobile.evaluate(scrollThrough).catch(() => {});
+            await mobile.evaluate(calmHeavyAnimation).catch(() => {});
             await shoot(mobile, device);
             if (device.id === 'mobile' && data.viewport) tinyText = await mobile.evaluate(findTinyText);
           } catch (error) {
@@ -247,6 +270,7 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
           homeUrl: home,
           overflow,
           tinyText,
+          faintFields,
           consoleErrors: [...log.consoleErrors].slice(0, 10),
           pageErrors: [...log.pageErrors].slice(0, 10),
           failedRequests: [...log.failedRequests.values()].slice(0, 20),
@@ -306,12 +330,16 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
     const usable = pages.filter((p) => p.ok);
     if (!usable.length) throw new AppError(pages[0]?.error ? `Nenhuma página pôde ser testada. ${pages[0].error}` : 'Nenhuma página pôde ser testada.');
 
+    if (heavy3d) warnings.push(`${heavy3d === 1 ? 'Uma página tem' : `${heavy3d} páginas têm`} animação em canvas ou 3D. O navegador de teste não usa placa de vídeo, então a nota de desempenho pode sair pior do que em um computador ou celular comum.`);
+
     // Uma página de cada modelo antes de repetir modelos.
     const seenTemplates = new Set();
     const [first, repeated] = [[], []];
     for (const p of usable) (seenTemplates.has(templateOf(p.url)) ? repeated : (seenTemplates.add(templateOf(p.url)), first)).push(p);
-    const targets = [...first, ...repeated].slice(0, options.lighthousePages);
-    const runs = targets.flatMap((p) => options.lighthouseDevices.map((device) => ({ p, device })));
+    const targets = [...first, ...repeated].slice(0, heavy3d ? Math.min(3, options.lighthousePages) : options.lighthousePages);
+    // Em site com 3D cada execução leva perto de um minuto: a home roda nos dois aparelhos, as demais só no celular.
+    const devicesFor = (p) => (heavy3d && p !== targets[0] ? options.lighthouseDevices.slice(0, 1) : options.lighthouseDevices);
+    const runs = targets.flatMap((p) => devicesFor(p).map((device) => ({ p, device })));
     for (const [i, { p, device }] of runs.entries()) {
       signal?.throwIfAborted();
       report('lighthouse', `Lighthouse ${device === 'mobile' ? 'no celular' : 'no computador'}: ${p.path}`, { found: frontier.known.size, done: i, total: runs.length });
@@ -334,7 +362,7 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
     }
 
     report('security', 'Verificando segurança', { found: frontier.known.size });
-    const security = await checkSecurity(request, home);
+    const security = await checkSecurity(request, home, scope);
     if (security.error) warnings.push(`Segurança não verificada: ${security.error}`);
     for (const c of security.checks) if (!c.ok) issues.add({ id: 'sec-' + c.id, category: 'Segurança', severity: c.severity, title: c.name, description: c.detail, fix: c.fix, source: 'security' });
 
@@ -350,9 +378,15 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
       skipped: [...frontier.skipped.values()],
     };
     if (options.onlyUrls) addSiteIssues(issues, [], { hasRobots: true, sitemapFiles: ['-'] }, links, crawl);
-    else addSiteIssues(issues, pages, files, links, crawl);
+    else addSiteIssues(issues, pages, scope === '/' ? files : { ...files, hasRobots: true }, links, crawl); // robots.txt só vale na raiz do domínio
 
     const list = issues.toArray();
+    const palette = { ...colors.result(), vision };
+    const contrastIssue = list.find((i) => i.id === 'axe-color-contrast');
+    if (contrastIssue) {
+      const swaps = palette.pairs.filter((p) => !p.ok && p.suggestion).slice(0, 12).map((p) => `texto ${p.fg} sobre ${p.bg} (contraste ${p.ratio}, mínimo ${p.required}): use ${p.suggestion.fg}`);
+      contrastIssue.fix = `Ajuste só a cor do texto, mantendo o tom. Valores mais próximos que passam: ${swaps.join('; ')}. Se a cor vier de uma variável do tema, corrija na variável.`;
+    }
     for (const p of pages) {
       const own = list.filter((i) => i.pages.includes(p.url));
       p.issueCount = own.length;
@@ -373,10 +407,11 @@ export async function runAudit({ id, project, options, dir, signal, onProgress =
       local: isLocalUrl(home),
       scores: averageScores(pages),
       severity: countBySeverity(list),
-      crawl,
+      crawl: { ...crawl, scope },
       pages,
       links: { ...links, broken: links.broken.map(({ key, ...b }) => b) },
       security,
+      colors: palette,
       issues: list,
       warnings: [...new Set(warnings)].slice(0, 50),
     };
@@ -416,6 +451,9 @@ export function summarize(result) {
     foundCount: result.crawl.found,
     partial: Boolean(result.options.onlyUrls),
     cover: result.cover,
+    mobileCover: result.pages[0]?.screenshots.find((s) => s.device === 'mobile')?.file ?? null,
+    contrast: { failing: result.colors.failing, total: result.colors.pairs.length, worst: result.colors.pairs.filter((p) => !p.ok).slice(0, 5).map(({ fg, bg, ratio }) => ({ fg, bg, ratio })) },
+    top: result.issues.slice(0, 4).map(({ id, title, severity }) => ({ id, title, severity })),
     diff: result.diff ? { fresh: result.diff.fresh.length, fixed: result.diff.fixed.length } : null,
   };
 }

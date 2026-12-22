@@ -156,3 +156,64 @@ export function findTinyText() {
   }
   return [...found.values()];
 }
+
+/** Campos cuja borda e fundo não se destacam da página (WCAG 1.4.11, mínimo 3:1). */
+export function findFaintFields() {
+  const rgba = (c) => { const m = c.match(/^rgba?\(([^)]+)\)$/); if (!m) return null; const v = m[1].split(/[ ,/]+/).map(Number); return [v[0], v[1], v[2], v[3] ?? 1]; };
+  const over = (top, base) => top.slice(0, 3).map((v, i) => v * top[3] + base[i] * (1 - top[3]));
+  const lum = (c) => { const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  // Nulo quando há imagem, degradê ou cor em formato que não dá para medir: melhor calar do que acusar errado.
+  const backdrop = (el) => {
+    const layers = [];
+    for (let p = el; p; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.backgroundImage !== 'none') return null;
+      const c = rgba(s.backgroundColor);
+      if (!c) return null;
+      if (c[3] > 0) layers.unshift(c);
+      if (c[3] === 1) break;
+    }
+    return layers.reduce((base, c) => over(c, base), [255, 255, 255]);
+  };
+  const found = [];
+  for (const el of document.querySelectorAll('input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=submit],[type=button],[type=image],[type=file]),textarea,select')) {
+    if (!el.getClientRects().length || el.disabled) continue;
+    const s = getComputedStyle(el);
+    if (s.appearance !== 'none' && s.borderTopStyle === 'inset') continue;
+    if (s.boxShadow !== 'none' || s.outlineStyle !== 'none') continue;
+    const outside = el.parentElement && backdrop(el.parentElement);
+    const inside = backdrop(el);
+    if (!outside || !inside || ratio(inside, outside) >= 3) continue;
+    let best = 1;
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      const c = rgba(s[`border${side}Color`]);
+      if (!c) { best = 21; break; }
+      if (parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none') best = Math.max(best, ratio(over(c, outside), outside));
+    }
+    // Campo sem borda própria costuma estar dentro de uma caixa que faz esse papel.
+    if (best >= 3 || (best === 1 && ratio(outside, backdrop(el.parentElement.parentElement ?? el.parentElement) ?? outside) > 1.02)) continue;
+    const box = getComputedStyle(el.parentElement);
+    if (best === 1 && parseFloat(box.borderTopWidth) + parseFloat(box.borderBottomWidth) > 0) continue;
+    found.push({ selector: el.id ? '#' + el.id : el.tagName.toLowerCase() + [...el.classList].slice(0, 3).map((c) => '.' + c).join(''), html: el.cloneNode(false).outerHTML.slice(0, 300), detail: `Contraste da borda: ${best.toFixed(2)} (mínimo 3)` });
+    if (found.length >= 20) break;
+  }
+  return found;
+}
+
+/**
+ * Fundos em WebGL ou canvas sem parar deixam o navegador de teste, que não usa placa de vídeo, muito lento.
+ * Se a página não chega a cerca de 15 quadros por segundo, pausa os quadros seguintes: as fotos ficam iguais e rápidas.
+ */
+export async function calmHeavyAnimation() {
+  const frames = await new Promise((resolve) => {
+    let n = 0;
+    const end = performance.now() + 700;
+    const tick = () => (performance.now() > end ? resolve(n) : (n++, requestAnimationFrame(tick)));
+    requestAnimationFrame(tick);
+    setTimeout(() => resolve(n), 2500);
+  });
+  if (frames > 11 || !document.querySelector('canvas')) return false;
+  window.requestAnimationFrame = () => 0;
+  return true;
+}

@@ -84,6 +84,22 @@ export function templateOf(href) {
   return '/' + parts[0] + '/*'.repeat(parts.length - 1);
 }
 
+/**
+ * Pasta em que o site vive. Vários sites dividem o mesmo domínio (GitHub Pages, /pt/, /loja/):
+ * "a.github.io/Site/index.html" fica restrito a "/Site/"; "a.com/sobre" vale para o domínio todo.
+ * A mesma regra existe em src/lib.ts, para a interface avisar antes do teste.
+ */
+export function scopeOf(href) {
+  const u = new URL(href);
+  const first = u.pathname.split('/')[1];
+  if (/\.(github|gitlab)\.io$/i.test(u.hostname) && first && !first.includes('.')) return `/${first}/`;
+  return u.pathname.slice(0, u.pathname.lastIndexOf('/') + 1);
+}
+export function inScope(href, scope) {
+  const path = new URL(href).pathname;
+  return path.startsWith(scope) || path + '/' === scope;
+}
+
 export function displayPath(href) {
   const u = new URL(href);
   let p = u.pathname + u.search + u.hash;

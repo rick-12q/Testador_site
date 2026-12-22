@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { contrast, nearestPassing } from '../server/lib/colors.js';
 import { compareAudits } from '../server/lib/compare.js';
 import { Frontier, blockedByRobots, parseRobots, parseSitemap } from '../server/lib/discovery.js';
 import { buildPrompt } from '../server/lib/prompt.js';
 import { buildCsv } from '../server/lib/report.js';
-import { cleanUrl, normalizeInput, pageKey, sameSite, templateOf } from '../server/lib/urls.js';
+import { cleanUrl, normalizeInput, pageKey, sameSite, scopeOf, templateOf } from '../server/lib/urls.js';
 
 test('aceita endereço sem https e recusa o que não é site', () => {
   assert.equal(normalizeInput('meusite.com.br'), 'https://meusite.com.br/');
@@ -70,4 +71,22 @@ test('prompt restringe o escopo e o CSV não vira fórmula', () => {
   assert.match(prompt, /EXCLUSIVAMENTE o problema/);
   assert.match(prompt, /main > p/);
   assert.match(buildCsv(data), /"'=HYPERLINK\(""x""\)"/);
+});
+
+test('o escopo é a pasta do site, não o domínio inteiro', () => {
+  assert.equal(scopeOf('https://rick-12q.github.io/Site_Rick/index.html'), '/Site_Rick/');
+  assert.equal(scopeOf('https://rick-12q.github.io/Site_Rick'), '/Site_Rick/');
+  assert.equal(scopeOf('https://rick-12q.github.io/Site_Rick/projetos/a.html'), '/Site_Rick/');
+  assert.equal(scopeOf('https://a.com/pt/'), '/pt/');
+  assert.equal(scopeOf('https://a.com/sobre'), '/');
+  const f = new Frontier('https://a.github.io/Site/', { scope: '/Site/' });
+  assert.ok(f.add('/Site/x.html'));
+  assert.equal(f.add('/Site_2/'), false);
+  assert.equal(f.add('/'), false);
+});
+
+test('contraste e cor sugerida', () => {
+  assert.equal(contrast('#000000', '#ffffff'), 21);
+  assert.equal(Math.round(contrast('#767676', '#ffffff') * 100) / 100, 4.54);
+  for (const [fg, bg] of [['#bbbbbb', '#ffffff'], ['#3355ff', '#112244'], ['#808080', '#808080']]) assert.ok(contrast(nearestPassing(fg, bg, 4.5), bg) >= 4.5);
 });

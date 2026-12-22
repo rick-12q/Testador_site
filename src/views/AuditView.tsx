@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, RotateCw, Search, TriangleAlert } from 'lucide-react';
 import { CATEGORIES, SEVERITIES, SEVERITY, api, dateTime, duration, file, pathOf, plural, to } from '../lib';
 import type { Audit, Issue, Page, RunOptions, Severity } from '../types';
+import { Colors } from './Colors';
 import { Busy, Dialog, Empty, MapLegend, Menu, PagePath, Score, ScoreBoard, SeverityCounts, SiteMap, tilesOf } from '../ui';
 
 type Props = { projectId: string; auditId: string; tab: string; running: boolean; onRun: (o: RunOptions) => Promise<void>; toast: (text: string, bad?: boolean) => void };
-const TABS: [string, string][] = [['resumo', 'Resumo'], ['problemas', 'Problemas'], ['paginas', 'Páginas'], ['telas', 'Telas'], ['seguranca', 'Segurança']];
+const TABS: [string, string][] = [['resumo', 'Resumo'], ['problemas', 'Problemas'], ['paginas', 'Páginas'], ['cores', 'Cores'], ['telas', 'Telas'], ['seguranca', 'Segurança']];
 
 function PromptDialog({ audit, ids, onClose, toast }: { audit: Audit; ids: string[]; onClose: () => void; toast: Props['toast'] }) {
   const [text, setText] = useState('');
@@ -97,9 +98,11 @@ function PageDetail({ page, onIssues, onShots, onRetest, running }: { page: Page
 
 function Pages({ audit, open, setOpen, go, running, onRun }: { audit: Audit; open: string; setOpen: (u: string) => void; go: (tab: string, page: string) => void; running: boolean; onRun: Props['onRun'] }) {
   const { crawl } = audit;
+  const scored = audit.pages.filter((p) => p.lighthouse.mobile?.scores || p.lighthouse.desktop?.scores).length;
   return (
     <>
-      <p className="lead">{audit.options.onlyUrls ? `Teste de ${plural(audit.pages.length, 'página escolhida', 'páginas escolhidas')}.` : crawl.complete ? `Todas as ${crawl.found} páginas encontradas foram testadas.` : `${plural(crawl.tested, 'página testada', 'páginas testadas')} de ${crawl.found} encontradas. O limite deste teste foi atingido.`}{crawl.sitemapCount ? ` O sitemap lista ${crawl.sitemapCount}.` : ''}</p>
+      <p className="lead">{audit.options.onlyUrls ? `Teste de ${plural(audit.pages.length, 'página escolhida', 'páginas escolhidas')}.` : crawl.complete ? `Todas as ${crawl.found} páginas encontradas foram testadas.` : `${plural(crawl.tested, 'página testada', 'páginas testadas')} de ${crawl.found} encontradas. As demais estão no fim da lista.`}{crawl.scope && crawl.scope !== '/' ? ` O teste ficou dentro de ${crawl.scope}.` : ''}{crawl.sitemapCount ? ` O sitemap lista ${crawl.sitemapCount}.` : ''}</p>
+      {scored < audit.pages.length && scored > 0 && <p className="muted">O Lighthouse, que dá as notas e é demorado, avaliou {plural(scored, 'página', 'páginas')}: uma de cada tipo. As outras passaram por todos os demais testes. Para ter a nota de uma delas, abra a página e use "Retestar só esta".</p>}
       <div className="scroll"><table className="table pages">
         <thead><tr><th scope="col">Página</th><th scope="col">Situação</th>{CATEGORIES.map(([k, l]) => <th scope="col" key={k}>{l}</th>)}<th scope="col">Problemas</th></tr></thead>
         {audit.pages.map((p) => {
@@ -108,12 +111,12 @@ function Pages({ audit, open, setOpen, go, running, onRun }: { audit: Audit; ope
           return (
             <tbody key={p.url} id={isOpen ? 'pagina-aberta' : undefined}>
               <tr className={isOpen ? 'open' : ''}><th scope="row"><button className="link" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? '' : p.url)}>{p.path}</button></th><td className={p.ok ? '' : 'bad'}>{p.ok ? 'Abriu' : p.error}</td>{CATEGORIES.map(([k]) => <td key={k}><Score value={s[k]} /></td>)}<td>{p.issueCount ? <><i className={`dot ${p.worst}`} /> {p.issueCount}</> : <span className="muted">nenhum</span>}</td></tr>
-              {isOpen && <tr><td colSpan={7}><PageDetail page={p} running={running} onIssues={() => go('problemas', p.url)} onShots={() => go('telas', p.url)} onRetest={() => onRun({ preset: 'rapido', onlyUrls: [p.url] })} /></td></tr>}
+              {isOpen && <tr><td colSpan={7}><PageDetail page={p} running={running} onIssues={() => go('problemas', p.url)} onShots={() => go('telas', p.url)} onRetest={() => onRun({ onlyUrls: [p.url] })} /></td></tr>}
             </tbody>
           );
         })}
       </table></div>
-      {crawl.pending.length > 0 && <details className="fold"><summary>{plural(crawl.found - crawl.tested, 'página encontrada e não testada', 'páginas encontradas e não testadas')}</summary><p><button className="btn small" disabled={running} onClick={() => onRun({ preset: 'total', maxPages: Math.min(1000, crawl.found + 50) })}>Testar o site inteiro</button></p><p className="chips">{crawl.pending.map((u) => <PagePath key={u} url={u} />)}</p></details>}
+      {crawl.pending.length > 0 && <details className="fold"><summary>{plural(crawl.found - crawl.tested, 'página encontrada e não testada', 'páginas encontradas e não testadas')}</summary><p><button className="btn small" disabled={running} onClick={() => onRun({ wholeDomain: audit.options.wholeDomain, maxPages: Math.min(1000, crawl.found + 50) })}>Testar também estas</button></p><p className="chips">{crawl.pending.map((u) => <PagePath key={u} url={u} />)}</p></details>}
       {crawl.skipped.length > 0 && <details className="fold"><summary>{plural(crawl.skipped.length, 'endereço ignorado', 'endereços ignorados')}</summary><ul className="evidence">{crawl.skipped.map((s) => <li key={s.url}><PagePath url={s.url} /><span>{s.reason}</span></li>)}</ul></details>}
     </>
   );
@@ -139,7 +142,7 @@ function Summary({ audit, go, ask }: { audit: Audit; go: (tab: string, page?: st
   const top = audit.issues.slice(0, 5);
   return (
     <>
-      <section><h2 className="sr">Notas do Lighthouse</h2><ScoreBoard scores={audit.scores} /></section>
+      <section><ScoreBoard scores={audit.scores} /></section>
       <section>
         <h2>Mapa do site</h2>
         <p className="muted">Cada quadro é uma página, com o número de problemas. A cor mostra o mais grave.</p>
@@ -192,7 +195,7 @@ export function AuditView({ projectId, auditId, tab, running, onRun, toast }: Pr
       <header className="page-head">
         <div><h1><a href={to.project(projectId)}>{audit.projectName}</a></h1><p>Teste de {dateTime(audit.createdAt)}, {plural(audit.pages.length, 'página', 'páginas')} em {duration(audit.durationMs)}</p><SeverityCounts severity={audit.severity} /></div>
         <div className="actions">
-          <button className="btn" disabled={running} onClick={() => onRun(audit.options.onlyUrls ? { preset: 'rapido', onlyUrls: audit.options.onlyUrls } : { preset: audit.options.preset as RunOptions['preset'] })}><RotateCw size={16} />Testar de novo</button>
+          <button className="btn" disabled={running} onClick={() => onRun(audit.options.onlyUrls ? { onlyUrls: audit.options.onlyUrls } : { wholeDomain: audit.options.wholeDomain })}><RotateCw size={16} />Testar de novo</button>
           <Menu label="Exportar" trigger="Exportar">
             <a href={url('html') + '?view=1'} target="_blank" rel="noreferrer"><ExternalLink size={16} />Ver relatório</a>
             <a href={url('html')} download><Download size={16} />HTML para publicar</a>
@@ -203,10 +206,11 @@ export function AuditView({ projectId, auditId, tab, running, onRun, toast }: Pr
           <button className="btn primary" disabled={pdf} onClick={savePdf}><Download size={16} />{pdf ? 'Gerando PDF' : 'Baixar PDF'}</button>
         </div>
       </header>
-      <nav className="tabs" aria-label="Partes do resultado">{TABS.map(([id, label]) => <a key={id} href={to.audit(projectId, auditId, id)} aria-current={tab === id ? 'page' : undefined}>{label}{id === 'problemas' && <span>{audit.issues.length}</span>}{id === 'paginas' && <span>{audit.pages.length}</span>}{id === 'seguranca' && failed.length > 0 && <span>{failed.length}</span>}</a>)}</nav>
+      <nav className="tabs" aria-label="Partes do resultado">{TABS.map(([id, label]) => <a key={id} href={to.audit(projectId, auditId, id)} aria-current={tab === id ? 'page' : undefined}>{label}{id === 'problemas' && <span>{audit.issues.length}</span>}{id === 'paginas' && <span>{audit.pages.length}</span>}{id === 'cores' && Boolean(audit.colors?.failing) && <span>{audit.colors!.failing}</span>}{id === 'seguranca' && failed.length > 0 && <span>{failed.length}</span>}</a>)}</nav>
       {tab === 'resumo' && <Summary audit={audit} go={go} ask={setPrompt} />}
       {tab === 'problemas' && <Issues audit={audit} page={page} setPage={setPage} ask={setPrompt} />}
       {tab === 'paginas' && <Pages audit={audit} open={page} setOpen={setPage} go={go} running={running} onRun={onRun} />}
+      {tab === 'cores' && <Colors audit={audit} onPrompt={() => setPrompt(['axe-color-contrast'])} toast={toast} />}
       {tab === 'telas' && <Shots audit={audit} page={page} setPage={setPage} />}
       {tab === 'seguranca' && (
         <>

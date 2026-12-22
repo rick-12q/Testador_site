@@ -1,3 +1,4 @@
+import { VISION, emulateVision } from './colors.js';
 import { DEVICES, deviceContext, launchBrowser } from './browser.js';
 import { explainError } from './audit.js';
 import { AppError } from './errors.js';
@@ -24,6 +25,8 @@ export async function simulateShot(body) {
     }
     await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
     if (body.fullPage) await page.evaluate(scrollThrough).catch(() => {});
+    const vision = VISION.find((v) => v.id === body.vision);
+    if (vision) await emulateVision(page, vision.type);
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     const shot = { type: 'jpeg', quality: 82, animations: 'disabled' };
     if (body.fullPage && height > 8000) return await page.screenshot({ ...shot, scale: 'css', fullPage: true, clip: { x: 0, y: 0, width: options.viewport.width, height: 8000 } });

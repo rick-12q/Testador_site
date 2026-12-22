@@ -28,18 +28,15 @@ Para mexer no código, use `npm run dev` e abra http://127.0.0.1:5173.
 
 Quando o site tem mais páginas do que o limite, cada modelo de página é testado antes de repetir modelos: 500 produtos não tiram a vez da página de contato. As que ficaram de fora aparecem na aba Páginas. Links de sair, excluir e adicionar ao carrinho nunca são abertos.
 
-| Teste | Páginas | Lighthouse |
-| --- | --- | --- |
-| Rápido | até 5 | 1 página, celular |
-| Completo | até 30 | 4 páginas, celular e computador |
-| Site inteiro | até 500 | 10 páginas, celular e computador |
+O teste fica dentro da pasta do endereço informado: `usuario.github.io/Site/index.html` testa só `/Site/`, sem entrar em outros sites do mesmo domínio. Para ampliar, marque "Incluir o domínio todo".
 
-Os limites podem ser ajustados, até 1.000 páginas.
+Todas as páginas (até 500) passam por todos os testes, menos o Lighthouse, que é demorado e avalia até 10, uma de cada tipo. Para ter a nota de outra página, use "Retestar só esta".
 
 ## O que é verificado
 
 - **Desempenho, SEO e boas práticas:** Lighthouse, imagens pesadas, títulos, descrições, h1, dados estruturados, prévia de compartilhamento, páginas repetidas ou sem link.
 - **Acessibilidade:** axe-core (WCAG 2.2 A e AA) em todas as páginas.
+- **Cores:** contraste de cada combinação de texto e fundo, cor mais próxima que passa, contraste dos campos de formulário e simulação de daltonismo e baixa visão.
 - **Responsividade:** rolagem lateral em seis larguras, com o elemento que a causa, e textos pequenos no celular.
 - **Estabilidade:** erros de JavaScript, console, arquivos e imagens que não carregam, páginas com erro.
 - **Links:** internos, externos e âncoras.

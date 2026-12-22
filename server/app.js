@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PRESETS } from './lib/audit.js';
 import { DEVICES } from './lib/browser.js';
+import { VISION } from './lib/colors.js';
 import { AppError } from './lib/errors.js';
 import { cancelJob, finished, getJob, listJobs, publicJob, startJob, subscribe } from './lib/jobs.js';
 import { buildPrompt } from './lib/prompt.js';
@@ -49,7 +50,7 @@ export function createApp() {
   }));
 
   app.get('/api/health', (_, res) => res.json({ ok: true, app: 'SiteAudit Studio', version: VERSION }));
-  app.get('/api/config', (_, res) => res.json({ version: VERSION, presets: PRESETS, devices: DEVICES.map(({ ua, ...d }) => d) }));
+  app.get('/api/config', (_, res) => res.json({ version: VERSION, vision: VISION.map(({ id, name }) => ({ id, name })), presets: PRESETS, devices: DEVICES.map(({ ua, ...d }) => d) }));
 
   app.get('/api/folders', route(async (_, res) => res.json(await store.listFolders())));
   app.post('/api/folders', route(async (req, res) => res.status(201).json(await store.createFolder(req.body.name))));

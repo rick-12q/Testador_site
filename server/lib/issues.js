@@ -58,7 +58,7 @@ export function addAxeIssues(list, page, violations) {
       evidence: v.nodes.map((n) => ({
         selector: n.target.flat().join(' '),
         html: n.html.slice(0, 300),
-        detail: (n.failureSummary ?? '').replace(/\s*\n\s*/g, ' ').slice(0, 400),
+        detail: (n.failureSummary ?? '').replace(/:?\s*\$\{[^}]*\}/g, '').replace(/\s*\n\s*/g, ' ').slice(0, 400),
       })),
     });
   }
@@ -91,6 +91,7 @@ export function addPageIssues(list, page, d, extra) {
   if (extra.failedRequests.length) add({ id: 'asset-failed', category: 'Estabilidade', severity: 'serious', title: 'Arquivo do site não encontrado', description: 'A página pede arquivos que o servidor não entrega.', fix: 'Publique o arquivo, corrija o caminho ou remova a referência.', evidence: extra.failedRequests.map((r) => ({ detail: `${r.status} em ${r.url}` })) });
   if (extra.heavy.length) add({ id: 'image-heavy', category: 'Desempenho', severity: 'moderate', title: 'Imagem pesada', description: 'Imagens acima de 500 KB atrasam a abertura, principalmente no 4G.', fix: 'Exporte em WebP ou AVIF no tamanho em que a imagem é exibida, sem perda visível.', evidence: extra.heavy.map((r) => ({ detail: `${(r.bytes / 1048576).toFixed(1)} MB em ${r.url}` })) });
   if (extra.tinyText.length) add({ id: 'text-tiny', category: 'Responsividade', severity: 'minor', title: 'Texto pequeno demais no celular', description: 'Textos abaixo de 12px são difíceis de ler na tela do celular.', fix: 'Aumente para pelo menos 12px no celular, sem mexer na versão de computador.', evidence: extra.tinyText });
+  if (extra.faintFields.length) add({ id: 'field-contrast', category: 'Acessibilidade', severity: 'moderate', title: 'Campo de formulário quase invisível', description: 'A borda e o fundo do campo se confundem com a página. A WCAG pede contraste de 3:1 para o limite dos campos.', fix: 'Escureça a borda do campo, ou diferencie o fundo dele, até chegar a 3:1.', evidence: extra.faintFields });
   for (const o of extra.overflow) {
     add({ id: 'overflow', category: 'Responsividade', severity: o.kind === 'desktop' ? 'moderate' : 'serious', title: 'Página rola para os lados', description: 'O conteúdo é mais largo que a tela e corta ou desloca o layout.', fix: 'Corrija a largura do elemento indicado (max-width: 100%, min-width: 0, quebra de linha ou grid). Não use overflow-x: hidden no body para esconder o sintoma.', evidence: o.culprits.length ? o.culprits.map((c) => ({ ...c, detail: `${o.device} (${o.width}px): ${c.detail}` })) : [{ detail: `${o.device} (${o.width}px): sobra de ${o.extra}px` }] });
   }

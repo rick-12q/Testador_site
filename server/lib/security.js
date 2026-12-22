@@ -16,7 +16,7 @@ function certificate(host, port) {
 const HEADER_FIX = 'Configure o cabeçalho na hospedagem (vercel.json, _headers da Netlify/Cloudflare, .htaccess ou nginx). GitHub Pages não permite cabeçalhos próprios: nesse caso, só com um proxy como o Cloudflare na frente.';
 
 /** Verificações passivas: lê respostas públicas do site, sem tentar explorar nada. */
-export async function checkSecurity(request, home) {
+export async function checkSecurity(request, home, scope = '/') {
   const checks = [];
   const add = (id, name, ok, detail, severity = 'moderate', fix = '') => checks.push({ id, name, ok, detail, severity, fix });
   const url = new URL(home);
@@ -73,10 +73,11 @@ export async function checkSecurity(request, home) {
 
   // Só acusa quando o conteúdo é mesmo do arquivo: SPAs respondem 200 com a home para qualquer caminho.
   const exposed = [];
-  for (const [file, looksReal] of [['/.env', /^\s*(#.*\n\s*)*[A-Z][A-Z0-9_]*\s*=/], ['/.git/HEAD', /^(ref: refs\/|[0-9a-f]{40}\s*$)/]]) {
+  const roots = [...new Set([url.origin + '/', url.origin + scope])];
+  for (const root of roots) for (const [file, looksReal] of [['.env', /^\s*(#.*\n\s*)*[A-Z][A-Z0-9_]*\s*=/], ['.git/HEAD', /^(ref: refs\/|[0-9a-f]{40}\s*$)/]]) {
     try {
-      const r = await request.get(url.origin + file, { timeout: 8000, failOnStatusCode: false, maxRedirects: 0 });
-      if (r.status() === 200 && looksReal.test((await r.text()).slice(0, 2000))) exposed.push(file);
+      const r = await request.get(root + file, { timeout: 8000, failOnStatusCode: false, maxRedirects: 0 });
+      if (r.status() === 200 && looksReal.test((await r.text()).slice(0, 2000))) exposed.push(new URL(root + file).pathname);
     } catch {
       // Sem resposta: não está exposto.
     }
