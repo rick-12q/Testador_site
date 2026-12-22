@@ -9,7 +9,7 @@ import { AppError } from './lib/errors.js';
 import { cancelJob, finished, getJob, listJobs, publicJob, startJob, subscribe } from './lib/jobs.js';
 import { buildPrompt } from './lib/prompt.js';
 import { FORMATS } from './lib/report.js';
-import { openWindow, simulateShot } from './lib/simulate.js';
+import { closeWindows, openWindow, simulateShot } from './lib/simulate.js';
 import * as store from './lib/store.js';
 
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
@@ -18,7 +18,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 // O Express 4 não captura rejeições de handlers async: sem isto, um erro derruba o processo.
 const route = (handler) => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
 
-export function createApp() {
+export function createApp({ onShutdown = () => {} } = {}) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -50,6 +50,12 @@ export function createApp() {
   }));
 
   app.get('/api/health', (_, res) => res.json({ ok: true, app: 'SiteAudit Studio', version: VERSION }));
+  app.post('/api/shutdown', route(async (_, res) => {
+    const ending = listJobs().map((job) => { const done = finished(job.id); cancelJob(job.id); return done; });
+    await Promise.race([Promise.all([...ending, closeWindows()]), new Promise((r) => setTimeout(r, 4000))]);
+    res.on('finish', () => setTimeout(onShutdown, 100));
+    res.set('Connection', 'close').json({ ok: true });
+  }));
   app.get('/api/config', (_, res) => res.json({ version: VERSION, vision: VISION.map(({ id, name }) => ({ id, name })), presets: PRESETS, devices: DEVICES.map(({ ua, ...d }) => d) }));
 
   app.get('/api/folders', route(async (_, res) => res.json(await store.listFolders())));

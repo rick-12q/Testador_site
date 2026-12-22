@@ -84,6 +84,8 @@ main > section > h2 + * { margin-top: 14px; }
 .page-head p { margin: 6px 0; color: var(--muted); overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
+.ended { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 10px; text-align: center; }
+
 /* Botões e campos */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 8px 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 550; text-decoration: none; white-space: nowrap; transition: background-color 0.15s, border-color 0.15s, transform 0.12s var(--ease); }
 .btn:hover:not(:disabled) { background: var(--sunken); border-color: var(--minor); }
@@ -434,7 +436,7 @@ main > .live { margin-top: 24px; }
   .brand { padding: 0; }
   .side nav { grid-row: 2; grid-column: 1 / -1; display: flex; overflow-x: auto; margin: 8px -16px 0; padding: 3px 16px; scrollbar-width: none; }
   .side-link { width: auto; white-space: nowrap; }
-  .side-end { margin: 0; padding: 0; }
+  .side-end { margin: 0; padding: 0; display: flex; }
   .version { display: none; }
   main { padding-top: 22px; }
   .sim { grid-template-columns: minmax(0, 1fr); }

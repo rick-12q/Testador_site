@@ -17,3 +17,31 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm test
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: iniciar.bat liga o servidor escondido e se fecha
+        shell: pwsh
+        timeout-minutes: 12
+        env:
+          SITEAUDIT_NO_BROWSER: '1'
+        run: |
+          $bat = Start-Process cmd -ArgumentList '/c', 'iniciar.bat' -PassThru
+          if (-not $bat.WaitForExit(600000)) { throw 'a janela do iniciar.bat nao fechou' }
+          if ($bat.ExitCode -ne 0) { throw "iniciar.bat saiu com $($bat.ExitCode)" }
+          Start-Sleep 2
+          $health = Invoke-RestMethod http://127.0.0.1:3333/api/health
+          "No ar depois de a janela fechar: versao $($health.version)"
+          $shown = Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }
+          if ($shown) { throw 'o servidor ficou com janela visivel' }
+          $body = @{ url = 'https://example.com'; device = 'mobile' } | ConvertTo-Json
+          Invoke-WebRequest http://127.0.0.1:3333/api/simulate -Method Post -ContentType 'application/json' -Body $body -OutFile foto.jpg
+          "Foto pelo navegador de teste: $((Get-Item foto.jpg).Length) bytes"
+          Invoke-RestMethod http://127.0.0.1:3333/api/shutdown -Method Post | Out-Null
+          Start-Sleep 3
+          if (Get-NetTCPConnection -LocalPort 3333 -State Listen -ErrorAction SilentlyContinue) { throw 'o servidor continuou no ar' }
+          'Encerrado'

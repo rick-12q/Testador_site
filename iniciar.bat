@@ -7,20 +7,12 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo Preparando. Na primeira vez pode levar alguns minutos.
-call npm install --no-audit --no-fund
-if errorlevel 1 goto erro
-call npx playwright install chromium
-if errorlevel 1 echo Chromium nao instalado. Vou usar o Chrome ou o Edge deste computador.
-call npm run build
-if errorlevel 1 goto erro
-echo.
-echo Deixe esta janela aberta enquanto usa o SiteAudit.
-node server/index.js --open
-if errorlevel 1 goto erro
-exit /b 0
-:erro
-echo.
-echo Algo deu errado. Copie o texto acima para pedir ajuda.
-pause
-exit /b 1
+chcp 65001 >nul
+echo Abrindo o SiteAudit...
+node server/launch.js
+if errorlevel 1 (
+  echo.
+  pause
+  exit /b 1
+)
+exit

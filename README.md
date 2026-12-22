@@ -6,7 +6,7 @@ Ferramenta local que recebe a página inicial de um site, encontra as outras pá
 
 Precisa do Node.js 20.19 ou mais novo.
 
-**No Windows:** dê dois cliques em `iniciar.bat`. Ele instala o que falta, inicia e abre o navegador.
+**No Windows:** dê dois cliques em `iniciar.bat`. Ele instala o que falta, liga o servidor em segundo plano, abre o navegador e se fecha. Para desligar, use **Encerrar** no menu do painel. Se algo falhar, os detalhes ficam em `data/servidor.log`.
 
 Pelo terminal:
 

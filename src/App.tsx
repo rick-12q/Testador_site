@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Folder as FolderIcon, FolderPlus, LayoutGrid, Moon, Sun, X } from 'lucide-react';
+import { Folder as FolderIcon, FolderPlus, LayoutGrid, Moon, Power, Sun, X } from 'lucide-react';
 import { api, parseRoute, to } from './lib';
 import type { Config, Folder, Job, Project, RunOptions } from './types';
 import { Busy, Confirm, Empty, NameForm, ProjectForm, type Ask } from './ui';
@@ -47,6 +47,7 @@ export default function App() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [config, setConfig] = useState<Config | null>(null);
+  const [ended, setEnded] = useState(false);
   const [offline, setOffline] = useState('');
   const [form, setForm] = useState<Form>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -94,7 +95,7 @@ export default function App() {
     api<Job[]>('/jobs').then((list) => list.forEach(follow), () => {});
   }, [refresh, follow]);
   useEffect(() => { load(); const all = streams.current; return () => { all.forEach((s) => s.close()); all.clear(); }; }, [load]);
-  useEffect(() => { if (!offline) return; const t = setInterval(load, 3000); return () => clearInterval(t); }, [offline, load]);
+  useEffect(() => { if (!offline || ended) return; const t = setInterval(load, 3000); return () => clearInterval(t); }, [offline, ended, load]);
 
   const run = async (projectId: string, options: RunOptions) => {
     try { follow(await api<Job>(`/projects/${projectId}/audits`, 'POST', options)); location.hash = to.project(projectId); } catch (e) { fail(e); }
@@ -109,6 +110,8 @@ export default function App() {
   };
   const cancel = (id: string) => api(`/jobs/${id}/cancel`, 'POST', {}).catch(fail);
   const removeProject = (p: Project) => setAsk({ title: `Excluir ${p.name}?`, text: `O projeto, ${p.audits.length === 1 ? 'o teste' : `os ${p.audits.length} testes`}, as telas e os relatórios serão apagados deste computador. Não dá para desfazer.`, action: 'Excluir projeto', run: async () => { await api(`/projects/${p.id}`, 'DELETE'); if (route.id === p.id) location.hash = to.home(); await refresh(); } });
+
+  const shutdown = () => setAsk({ title: 'Encerrar o SiteAudit?', text: jobs.length ? 'O teste em andamento será cancelado. Seus projetos continuam salvos.' : 'O programa para de rodar neste computador. Seus projetos continuam salvos.', action: 'Encerrar', run: async () => { await api('/shutdown', 'POST', {}); streams.current.forEach((s) => s.close()); setEnded(true); } });
 
   const project = projects?.find((p) => p.id === route.id);
   const folder = route.view === 'folder' ? folders.find((f) => f.id === route.id) : undefined;
@@ -132,6 +135,7 @@ export default function App() {
       onDeleteAudit={(a) => setAsk({ title: 'Excluir este teste?', text: 'As telas e o relatório dele serão apagados. Os outros testes do projeto continuam.', action: 'Excluir teste', run: async () => { await api(`/projects/${project.id}/audits/${a.id}`, 'DELETE'); await refresh(); } })} />;
   };
 
+  if (ended) return <main className="ended"><h1>SiteAudit encerrado</h1><p>Você já pode fechar esta aba. Para voltar, abra o <b>iniciar.bat</b>.</p></main>;
   return (
     <div className="shell">
       <a className="skip" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus(); }}>Ir para o conteúdo</a>
@@ -142,7 +146,7 @@ export default function App() {
           {folders.map((f) => <a key={f.id} className="side-link" href={to.folder(f.id)} aria-current={folder?.id === f.id || project?.folderId === f.id ? 'page' : undefined}><FolderIcon size={18} /><span>{f.name}</span><small>{projects?.filter((p) => p.folderId === f.id).length}</small></a>)}
           <button className="side-link quiet" onClick={() => setForm({ kind: 'folder' })}><FolderPlus size={18} /><span>Nova pasta</span></button>
         </nav>
-        <div className="side-end"><ThemeButton />{config && <small className="version">Versão {config.version}</small>}</div>
+        <div className="side-end"><ThemeButton /><button className="side-link" onClick={shutdown}><Power size={18} /><span>Encerrar</span></button>{config && <small className="version">Versão {config.version}</small>}</div>
       </aside>
       <main id="conteudo" tabIndex={-1}>
         {offline && projects && <p className="offline" role="alert">{offline}</p>}

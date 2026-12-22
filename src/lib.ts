@@ -5,12 +5,12 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
   try {
     res = await fetch('/api' + path, { method, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
-    throw new Error('O servidor local não respondeu. Confira se o terminal com o SiteAudit continua aberto.');
+    throw new Error('O servidor local não respondeu. Abra o iniciar.bat de novo.');
   }
   const json = res.headers.get('content-type')?.includes('application/json');
   if (!res.ok) {
     if (json) throw new Error((await res.json()).error ?? 'A operação falhou.');
-    throw new Error('O servidor local não respondeu. Confira se o terminal com o SiteAudit continua aberto.');
+    throw new Error('O servidor local não respondeu. Abra o iniciar.bat de novo.');
   }
   return (json ? res.json() : res.blob()) as Promise<T>;
 }
