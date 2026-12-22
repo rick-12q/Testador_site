@@ -96,6 +96,7 @@ main:focus { outline: none; }
 .side-link[aria-current] { background: var(--brand-soft); font-weight: 600; }
 .side-link[aria-current] svg { color: var(--link); }
 .side-link.quiet { color: var(--muted); }
+.version { display: block; padding: 6px 10px 0; color: var(--muted); font-size: 0.875rem; }
 .side-end { margin-top: auto; padding-top: 16px; }
 main { background: var(--surface); padding: 32px clamp(20px, 3.4vw, 52px) 80px; min-width: 0; }
 main > * { max-width: 1240px; }
@@ -373,6 +374,7 @@ button.tile:hover { transform: translateY(-2px); }
   .side nav { grid-row: 2; grid-column: 1 / -1; display: flex; overflow-x: auto; margin: 8px -16px 0; padding: 3px 16px; scrollbar-width: none; }
   .side-link { width: auto; white-space: nowrap; }
   .side-end { margin: 0; padding: 0; }
+  .version { display: none; }
   main { padding-top: 22px; }
   .sim { grid-template-columns: minmax(0, 1fr); }
   .sim-controls fieldset { display: flex; flex-wrap: wrap; gap: 2px 20px; }

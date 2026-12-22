@@ -42,4 +42,4 @@ export type Job = {
 export type Device = { id: string; name: string; kind: 'mobile' | 'tablet' | 'desktop'; width: number; height: number };
 export type Preset = 'rapido' | 'completo' | 'total';
 export type RunOptions = { preset: Preset; maxPages?: number; lighthousePages?: number; exclude?: string[]; onlyUrls?: string[] };
-export type Config = { presets: Record<Preset, { maxPages: number; lighthousePages: number }>; devices: Device[] };
+export type Config = { version: string; presets: Record<Preset, { maxPages: number; lighthousePages: number }>; devices: Device[] };

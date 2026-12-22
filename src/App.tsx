@@ -142,7 +142,7 @@ export default function App() {
           {folders.map((f) => <a key={f.id} className="side-link" href={to.folder(f.id)} aria-current={folder?.id === f.id || project?.folderId === f.id ? 'page' : undefined}><FolderIcon size={18} /><span>{f.name}</span><small>{projects?.filter((p) => p.folderId === f.id).length}</small></a>)}
           <button className="side-link quiet" onClick={() => setForm({ kind: 'folder' })}><FolderPlus size={18} /><span>Nova pasta</span></button>
         </nav>
-        <div className="side-end"><ThemeButton /></div>
+        <div className="side-end"><ThemeButton />{config && <small className="version">Versão {config.version}</small>}</div>
       </aside>
       <main id="conteudo" tabIndex={-1}>
         {offline && projects && <p className="offline" role="alert">{offline}</p>}

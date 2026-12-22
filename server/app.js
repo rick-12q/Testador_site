@@ -12,6 +12,7 @@ import { openWindow, simulateShot } from './lib/simulate.js';
 import * as store from './lib/store.js';
 
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+export const { version: VERSION } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 // O Express 4 não captura rejeições de handlers async: sem isto, um erro derruba o processo.
 const route = (handler) => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
@@ -47,8 +48,8 @@ export function createApp() {
     res.sendFile(req.params.file, { root: store.auditDir(req.params.projectId, req.params.auditId) }, (error) => error && !res.headersSent && res.sendStatus(404));
   }));
 
-  app.get('/api/health', (_, res) => res.json({ ok: true, app: 'SiteAudit Studio' }));
-  app.get('/api/config', (_, res) => res.json({ presets: PRESETS, devices: DEVICES.map(({ ua, ...d }) => d) }));
+  app.get('/api/health', (_, res) => res.json({ ok: true, app: 'SiteAudit Studio', version: VERSION }));
+  app.get('/api/config', (_, res) => res.json({ version: VERSION, presets: PRESETS, devices: DEVICES.map(({ ua, ...d }) => d) }));
 
   app.get('/api/folders', route(async (_, res) => res.json(await store.listFolders())));
   app.post('/api/folders', route(async (req, res) => res.status(201).json(await store.createFolder(req.body.name))));
@@ -120,7 +121,9 @@ export function createApp() {
   app.post('/api/report/pdf', exportAudit);
 
   app.use('/api', (_, res) => res.status(404).json({ error: 'Rota não encontrada.' }));
-  if (fs.existsSync(DIST)) app.use(express.static(DIST));
+  app.use(express.static(DIST));
+  // Sem a interface compilada (npm run dev), este endereço só tem a API: explica em vez de "Cannot GET /".
+  app.get('/', (_, res) => res.type('html').send('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>SiteAudit Studio</title><body style="font:18px/1.6 system-ui;max-width:32em;margin:15vh auto;padding:0 20px"><h1>O servidor está funcionando</h1><p>Se você usou <b>npm run dev</b>, a interface está em <a href="http://127.0.0.1:5173">127.0.0.1:5173</a>.</p><p>Para usá-la neste endereço, feche o terminal e rode <b>npm start</b>.</p>'));
 
   app.use((error, _req, res, next) => {
     if (res.headersSent) return next(error);

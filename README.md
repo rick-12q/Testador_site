@@ -6,6 +6,10 @@ Ferramenta local que recebe a página inicial de um site, encontra as outras pá
 
 Precisa do Node.js 20.19 ou mais novo.
 
+**No Windows:** dê dois cliques em `iniciar.bat`. Ele instala o que falta, inicia e abre o navegador.
+
+Pelo terminal:
+
 ```bash
 npm install
 npx playwright install chromium
